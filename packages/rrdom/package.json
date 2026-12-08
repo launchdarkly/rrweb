@@ -28,7 +28,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rrweb-io/rrweb.git"
+    "url": "git+https://github.com/rrweb-io/rrweb.git",
+    "directory": "packages/rrdom"
   },
   "scripts": {
     "dev": "vite build --watch",
@@ -52,7 +53,7 @@
     "happy-dom": "^20.8.9",
     "puppeteer": "^17.1.3",
     "typescript": "^5.4.5",
-    "vite": "^6.4.2",
+    "vite": "^8.3.6",
     "vite-plugin-dts": "^3.9.1",
     "vitest": "^3.2.6"
   },

@@ -20,13 +20,14 @@
     "packages/plugins/*"
   ],
   "devDependencies": {
-    "@changesets/changelog-github": "^0.5.0",
-    "@changesets/cli": "^2.27.1",
+    "@changesets/changelog-github": "^0.7.0",
+    "@changesets/cli": "^2.31.0",
+    "@changesets/parse": "^0.4.3",
     "@monorepo-utils/workspaces-to-typescript-project-references": "^2.8.2",
     "@types/prettier": "2.7.3",
     "@typescript-eslint/eslint-plugin": "^5.62.0",
     "@typescript-eslint/parser": "^5.62.0",
-    "browserslist": "^4.22.1",
+    "browserslist": "^4.28.7",
     "concurrently": "^7.1.0",
     "cross-env": "^7.0.3",
     "esbuild-plugin-umd-wrapper": "^2.0.0",
@@ -36,12 +37,17 @@
     "eslint-plugin-tsdoc": "^0.2.17",
     "markdownlint": "^0.25.1",
     "markdownlint-cli": "^0.31.1",
+    "mri": "^1.2.0",
+    "pkg-pr-new": "0.0.88",
     "prettier": "2.8.4",
     "rollup-plugin-visualizer": "^5.12.0",
+    "rollup-plugin-webpack-stats": "3.1.3",
     "turbo": "^2.9.14",
     "typescript": "^5.4.5"
   },
   "scripts": {
+    "changeset": "node .github/scripts/changeset.cjs",
+    "changeset:sync": "node .github/scripts/sync-rrweb-changesets.cjs",
     "build:all": "NODE_OPTIONS='--max-old-space-size=4096' yarn turbo run --env-mode=loose prepublish",
     "references:update": "yarn workspaces-to-typescript-project-references",
     "test": "yarn turbo run --env-mode=loose test --concurrency=1 --continue",
@@ -57,13 +63,13 @@
     "lint:report": "ESLINT_USE_FLAT_CONFIG=false yarn eslint --output-file eslint_report.json --format json \"packages/**/src/**/*.{ts,tsx,js,jsx}\"",
     "release": "yarn build:all && changeset publish"
   },
+  "resolutions": {
+    "cssom": "npm:rrweb-cssom@0.6.0",
+    "@types/dom-webcodecs": "0.1.5"
+  },
   "browserslist": [
     "defaults",
     "not op_mini all"
   ],
-  "packageManager": "yarn@4.9.1",
-  "resolutions": {
-    "cssom": "npm:rrweb-cssom@0.6.0",
-    "@types/dom-webcodecs": "0.1.5"
-  }
+  "packageManager": "yarn@4.9.1"
 }

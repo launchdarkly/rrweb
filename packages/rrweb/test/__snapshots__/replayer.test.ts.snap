@@ -48,6 +48,8 @@ file-cid-0
 
 noscript { display: none !important; }
 
+html { text-size-adjust: 100%; }
+
 .highlight-block { background: currentcolor; border-radius: 5px; }
 
 .highlight-block:hover::after { content: \\"Redacted\\"; color: white; background: black; text-align: center; width: 100%; display: block; }
@@ -130,6 +132,8 @@ file-cid-0
 
 noscript { display: none !important; }
 
+html { text-size-adjust: 100%; }
+
 .highlight-block { background: currentcolor; border-radius: 5px; }
 
 .highlight-block:hover::after { content: \\"Redacted\\"; color: white; background: black; text-align: center; width: 100%; display: block; }
@@ -205,6 +209,8 @@ file-cid-0
 
 noscript { display: none !important; }
 
+html { text-size-adjust: 100%; }
+
 .highlight-block { background: currentcolor; border-radius: 5px; }
 
 .highlight-block:hover::after { content: \\"Redacted\\"; color: white; background: black; text-align: center; width: 100%; display: block; }
@@ -273,6 +279,8 @@ file-cid-0
 
 noscript { display: none !important; }
 
+html { text-size-adjust: 100%; }
+
 .highlight-block { background: currentcolor; border-radius: 5px; }
 
 .highlight-block:hover::after { content: \\"Redacted\\"; color: white; background: black; text-align: center; width: 100%; display: block; }
@@ -326,6 +334,8 @@ file-cid-0
 
 noscript { display: none !important; }
 
+html { text-size-adjust: 100%; }
+
 .highlight-block { background: currentcolor; border-radius: 5px; }
 
 .highlight-block:hover::after { content: \\"Redacted\\"; color: white; background: black; text-align: center; width: 100%; display: block; }
@@ -378,6 +388,8 @@ file-cid-0
 @charset \\"utf-8\\";
 
 noscript { display: none !important; }
+
+html { text-size-adjust: 100%; }
 
 .highlight-block { background: currentcolor; border-radius: 5px; }
 

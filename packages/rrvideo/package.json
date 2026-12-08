@@ -11,10 +11,11 @@
   "types": "build/index.d.ts",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rrweb-io/rrweb.git"
+    "url": "git+https://github.com/rrweb-io/rrweb.git",
+    "directory": "packages/rrvideo"
   },
   "scripts": {
-    "install": "playwright install",
+    "install": "node -e \"process.exit(process.env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD?0:1)\" || playwright install",
     "build": "tsc",
     "test": "jest",
     "check-types": "tsc -noEmit",
@@ -37,6 +38,6 @@
     "@open-tech-world/cli-progress-bar": "^2.0.2",
     "fs-extra": "^11.1.1",
     "minimist": "^1.2.5",
-    "playwright": "^1.60.0"
+    "playwright": "1.61.1"
   }
 }

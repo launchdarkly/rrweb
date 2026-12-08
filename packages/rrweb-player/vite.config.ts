@@ -1,6 +1,11 @@
 import path from 'path';
 import glob from 'fast-glob';
-import { Plugin } from 'vite';
+import {
+  defaultClientConditions,
+  defineConfig,
+  mergeConfig,
+  Plugin,
+} from 'vite';
 import config from '../../vite.config.default';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import sveltePreprocess from 'svelte-preprocess';
@@ -30,6 +35,7 @@ async function generateDts(inputPath: string) {
 function viteSvelteDts(): Plugin {
   return {
     name: 'vite-plugin-svelte-dts',
+    apply: 'build',
     async buildStart(options) {
       console.log('Generating .d.ts files for Svelte components...');
 
@@ -60,15 +66,26 @@ function viteSvelteDts(): Plugin {
   };
 }
 
-export default config(path.resolve(__dirname, 'src/main.ts'), 'rrwebPlayer', {
-  // api-extractor cannot follow the relative node_modules type imports that
-  // the @highlight-run package aliasing bakes into dependency d.ts files, so
-  // ship per-file declarations instead of a rolled-up one.
-  rollupTypes: false,
-  plugins: [
-    viteSvelteDts(),
-    svelte({
-      preprocess: [sveltePreprocess({ typescript: true })],
-    }),
-  ],
-});
+const sveltePlugins = svelte({
+  preprocess: [sveltePreprocess({ typescript: true })],
+}) as Plugin[];
+const baseConfig = config(
+  path.resolve(__dirname, 'src/main.ts'),
+  'rrwebPlayer',
+  {
+    // api-extractor cannot follow the relative node_modules type imports that
+    // the @highlight-run package aliasing bakes into dependency d.ts files, so
+    // ship per-file declarations instead of a rolled-up one.
+    rollupTypes: false,
+    plugins: [viteSvelteDts(), ...sveltePlugins],
+    umdExport: 'default',
+  },
+);
+
+export default defineConfig((env) =>
+  mergeConfig(typeof baseConfig === 'function' ? baseConfig(env) : baseConfig, {
+    resolve: {
+      conditions: [...defaultClientConditions],
+    },
+  }),
+);

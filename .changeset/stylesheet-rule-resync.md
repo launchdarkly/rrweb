@@ -1,5 +1,7 @@
 ---
 "rrweb": minor
+"@rrweb/record": minor
+"@rrweb/replay": minor
 ---
 
 Recover CSS rules when another script displaces the `insertRule` patch.
