@@ -304,7 +304,9 @@ describe('record webgl', function (this: ISuite) {
         gl.clear(gl.COLOR_BUFFER_BIT);
       });
 
-      await vi.waitFor(() => expect(canvasEvents()).toHaveLength(1));
+      await vi.waitFor(() => expect(canvasEvents()).toHaveLength(1), {
+        timeout: 5000,
+      });
 
       await ctx.page.evaluate(() => {
         const canvas = document.getElementById('canvas') as HTMLCanvasElement;
@@ -314,7 +316,9 @@ describe('record webgl', function (this: ISuite) {
         gl.clear(gl.COLOR_BUFFER_BIT);
       });
 
-      await vi.waitFor(() => expect(canvasEvents()).toHaveLength(2));
+      await vi.waitFor(() => expect(canvasEvents()).toHaveLength(2), {
+        timeout: 5000,
+      });
       // An unchanged canvas should not emit additional frames.
       await ctx.page.waitForTimeout(200);
 

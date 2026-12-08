@@ -80,6 +80,8 @@ describe('mutation', () => {
       const { record } = (window as unknown as IWindow).rrweb;
       record({
         emit: (window as unknown as IWindow).emit,
+        // The fork defaults to highlight-block; these upstream fixtures use rr-block.
+        blockClass: 'rr-block',
         slimDOMOptions: {
           comment: true,
         },

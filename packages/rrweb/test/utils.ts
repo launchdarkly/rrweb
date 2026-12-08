@@ -328,7 +328,16 @@ export async function assertSnapshot(
 
   if (useOwnFile) {
     // e.g. 'mutation.test.ts > mutation > add elements at once'
-    const longFname = expect.getState().currentTestName.split('/').pop();
+    // Vitest 1 included the test file in `currentTestName`; Vitest 3 does not.
+    const { currentTestName, testPath } = expect.getState();
+    const testFile = testPath?.split(/[\\/]/).pop();
+    const longFname = (
+      testFile && !currentTestName.startsWith(`${testFile} `)
+        ? `${testFile} > ${currentTestName}`
+        : currentTestName
+    )
+      .split('/')
+      .pop()!;
     const file = longFname.split(' > ')[0].replace('.test.ts', '');
     if (typeof useOwnFile !== 'string') {
       useOwnFile = longFname.substring(longFname.indexOf(' > ') + 3);
@@ -336,9 +345,9 @@ export async function assertSnapshot(
     useOwnFile = useOwnFile.replace(/ > /g, '.').replace(/\s/g, '-');
 
     const fname = `./__${file}.snapshots__/${useOwnFile}.json`;
-    expect(stringifySnapshots(snapshots)).toMatchFileSnapshot(fname);
+    await expect(stringifySnapshots(snapshots)).toMatchFileSnapshot(fname);
   } else {
-    expect(stringifySnapshots(snapshots)).toMatchSnapshot();
+    await expect(stringifySnapshots(snapshots)).toMatchSnapshot();
   }
 }
 
