@@ -7,21 +7,27 @@ function errorsFor(
   options?: Parameters<typeof getReplaySequentialIdPlugin>[0],
 ) {
   const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const plugin = getReplaySequentialIdPlugin(options);
-  const key = options?.key ?? '_sid';
-  for (const id of ids) {
-    plugin.handler?.(
-      {
-        type: 5,
-        data: {},
-        timestamp: 1,
-        [key]: id,
-      } as unknown as eventWithTime,
-      false,
-      {} as never,
-    );
+  try {
+    const plugin = getReplaySequentialIdPlugin(options);
+    const key = options?.key ?? '_sid';
+    for (const id of ids) {
+      plugin.handler?.(
+        {
+          type: 5,
+          data: {},
+          timestamp: 1,
+          [key]: id,
+        } as unknown as eventWithTime,
+        false,
+        {} as never,
+      );
+    }
+    return error.mock.calls.length;
+  } finally {
+    // Restore between helper calls too; Vitest 4 reuses an existing spy and
+    // retains its call history when spyOn is called again in the same test.
+    error.mockRestore();
   }
-  return error.mock.calls.length;
 }
 
 describe('sequential id replay plugin', () => {
