@@ -527,6 +527,38 @@ describe('strict privacy', () => {
     expect(linkAttributes['data-testid']).toBe('actions-link');
   });
 
+  it('obfuscates reset and mixed-case button input values', () => {
+    const reset = document.createElement('input');
+    reset.setAttribute('type', 'reset');
+    reset.setAttribute('value', 'Reset acme');
+    const submit = document.createElement('input');
+    submit.setAttribute('type', 'SUBMIT');
+    submit.setAttribute('value', 'Ship it');
+    const approvedReset = document.createElement('input');
+    approvedReset.setAttribute('type', 'reset');
+    approvedReset.setAttribute('value', 'Close');
+    const isRecordableText = (text: string) => text === 'Close';
+
+    const resetAttributes = (
+      serializeNode(reset, { privacySetting: 'strict' }) as elementNode
+    ).attributes;
+    const submitAttributes = (
+      serializeNode(submit, { privacySetting: 'strict' }) as elementNode
+    ).attributes;
+    const approvedResetAttributes = (
+      serializeNode(approvedReset, {
+        privacySetting: 'strict',
+        isRecordableText,
+      }) as elementNode
+    ).attributes;
+
+    expect(resetAttributes.value).not.toBe('Reset acme');
+    expect(resetAttributes.value).toHaveLength('Reset acme'.length);
+    expect(submitAttributes.value).not.toBe('Ship it');
+    expect(submitAttributes.value).toHaveLength('Ship it'.length);
+    expect(approvedResetAttributes.value).toBe('Close');
+  });
+
   it('keeps attributes on elements with data-hl-record', () => {
     const button = document.createElement('button');
     button.setAttribute('data-hl-record', '');

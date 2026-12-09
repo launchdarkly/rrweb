@@ -705,15 +705,22 @@ function serializeElementNode(
       attributes.type !== 'button' &&
       value
     ) {
-      attributes.value = maskInputValue({
-        element: n,
-        type: getInputType(n),
+      attributes.value = obfuscateTextAttribute(
         tagName,
-        value,
-        overwriteRecord: n.getAttribute('data-hl-record'),
-        maskInputOptions,
-        maskInputFn,
-      });
+        n,
+        'value',
+        maskInputValue({
+          element: n,
+          type: getInputType(n),
+          tagName,
+          value,
+          overwriteRecord: n.getAttribute('data-hl-record'),
+          maskInputOptions,
+          maskInputFn,
+        }),
+        privacySetting,
+        isRecordableText,
+      );
     } else if (checked) {
       attributes.checked = checked;
     }
