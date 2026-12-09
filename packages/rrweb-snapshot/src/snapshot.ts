@@ -656,12 +656,7 @@ function serializeElementNode(
         tagName,
         n,
         toLowerCase(attr.name),
-        transformAttribute(
-          doc,
-          tagName,
-          toLowerCase(attr.name),
-          attr.value,
-        ),
+        transformAttribute(doc, tagName, toLowerCase(attr.name), attr.value),
         privacySetting,
         isRecordableText,
       );

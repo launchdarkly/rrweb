@@ -63,10 +63,7 @@ describe('mutation', () => {
     await browser.close();
   });
 
-  const setup = async (
-    htmlfile,
-    options: MutationPrivacyOptions = {},
-  ) => {
+  const setup = async (htmlfile, options: MutationPrivacyOptions = {}) => {
     page = await browser.newPage();
     page.on('console', (msg) => {
       console.log(msg.text());

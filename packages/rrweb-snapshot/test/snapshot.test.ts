@@ -447,11 +447,9 @@ describe('strict privacy', () => {
 
     const serialized = serializeNode(container, {
       privacySetting: 'strict',
-      isRecordableText: (text) =>
-        text === 'Save changes' || text === 'Close',
+      isRecordableText: (text) => text === 'Save changes' || text === 'Close',
     }) as elementNode;
-    const [approved, padded, privateText] =
-      serialized.childNodes as textNode[];
+    const [approved, padded, privateText] = serialized.childNodes as textNode[];
 
     expect(approved.textContent).toBe('Save changes');
     expect(padded.textContent).toBe('  Save changes  ');
@@ -511,9 +509,8 @@ describe('strict privacy', () => {
     const submitAttributes = (
       serializeNode(submit, privacyOptions) as elementNode
     ).attributes;
-    const linkAttributes = (
-      serializeNode(link, privacyOptions) as elementNode
-    ).attributes;
+    const linkAttributes = (serializeNode(link, privacyOptions) as elementNode)
+      .attributes;
 
     expect(buttonAttributes['aria-label']).not.toBe('More actions for acme');
     expect(buttonAttributes.title).not.toBe('acme');
