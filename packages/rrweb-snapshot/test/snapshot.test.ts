@@ -3,6 +3,7 @@
  */
 import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { textNode } from '@rrweb/types';
 
 import snapshot, {
   _isBlockedElement,
@@ -12,7 +13,10 @@ import snapshot, {
 import { elementNode, serializedNodeWithId } from '../src/types';
 import { Mirror, absolutifyURLs } from '../src/utils';
 
-const serializeNode = (node: Node): serializedNodeWithId | null => {
+const serializeNode = (
+  node: Node,
+  options: Partial<Parameters<typeof serializeNodeWithId>[1]> = {},
+): serializedNodeWithId | null => {
   return serializeNodeWithId(node, {
     doc: document,
     mirror: new Mirror(),
@@ -25,6 +29,8 @@ const serializeNode = (node: Node): serializedNodeWithId | null => {
     maskTextFn: undefined,
     maskInputFn: undefined,
     slimDOMOptions: {},
+    privacySetting: 'none',
+    ...options,
   });
 };
 
@@ -428,4 +434,172 @@ describe('jsdom snapshot', () => {
       type: 0,
     });
   });
+});
+
+describe('strict privacy', () => {
+  it('preserves only host-approved text and obfuscates other text', () => {
+    const container = document.createElement('div');
+    container.append(
+      document.createTextNode('Save changes'),
+      document.createTextNode('  Save changes  '),
+      document.createTextNode('acme-prod'),
+    );
+
+    const serialized = serializeNode(container, {
+      privacySetting: 'strict',
+      isRecordableText: (text) => text === 'Save changes' || text === 'Close',
+    }) as elementNode;
+    const [approved, padded, privateText] = serialized.childNodes as textNode[];
+
+    expect(approved.textContent).toBe('Save changes');
+    expect(padded.textContent).toBe('  Save changes  ');
+    expect(privateText.textContent).not.toBe('acme-prod');
+    expect(privateText.textContent).toHaveLength('acme-prod'.length);
+  });
+
+  it('obfuscates text when no recordable-text predicate is provided', () => {
+    const container = document.createElement('div');
+    container.textContent = 'acme-prod';
+
+    const serialized = serializeNode(container, {
+      privacySetting: 'strict',
+    }) as elementNode;
+    const text = serialized.childNodes[0] as textNode;
+
+    expect(text.textContent).not.toBe('acme-prod');
+    expect(text.textContent).toHaveLength('acme-prod'.length);
+  });
+
+  it('obfuscates strict text attributes while keeping other attributes', () => {
+    const button = document.createElement('button');
+    button.setAttribute('aria-label', 'More actions for acme');
+    button.setAttribute('title', 'acme');
+    const closeButton = document.createElement('button');
+    closeButton.setAttribute('aria-label', 'Close');
+    const input = document.createElement('input');
+    input.setAttribute('placeholder', 'acme-prod');
+    const image = document.createElement('img');
+    image.setAttribute('alt', 'acme-prod');
+    const submit = document.createElement('input');
+    submit.setAttribute('type', 'submit');
+    submit.setAttribute('value', 'Ship it');
+    const link = document.createElement('a');
+    link.setAttribute('class', 'toolbar');
+    link.setAttribute('id', 'actions');
+    link.setAttribute('href', 'https://example.com/path');
+    link.setAttribute('data-testid', 'actions-link');
+
+    const isRecordableText = (text: string) => text === 'Close';
+    const privacyOptions = {
+      privacySetting: 'strict' as const,
+      isRecordableText,
+    };
+    const buttonAttributes = (
+      serializeNode(button, privacyOptions) as elementNode
+    ).attributes;
+    const closeButtonAttributes = (
+      serializeNode(closeButton, privacyOptions) as elementNode
+    ).attributes;
+    const inputAttributes = (
+      serializeNode(input, privacyOptions) as elementNode
+    ).attributes;
+    const imageAttributes = (
+      serializeNode(image, privacyOptions) as elementNode
+    ).attributes;
+    const submitAttributes = (
+      serializeNode(submit, privacyOptions) as elementNode
+    ).attributes;
+    const linkAttributes = (serializeNode(link, privacyOptions) as elementNode)
+      .attributes;
+
+    expect(buttonAttributes['aria-label']).not.toBe('More actions for acme');
+    expect(buttonAttributes.title).not.toBe('acme');
+    expect(closeButtonAttributes['aria-label']).toBe('Close');
+    expect(inputAttributes.placeholder).not.toBe('acme-prod');
+    expect(imageAttributes.alt).not.toBe('acme-prod');
+    expect(submitAttributes.value).not.toBe('Ship it');
+    expect(linkAttributes.class).toBe('toolbar');
+    expect(linkAttributes.id).toBe('actions');
+    expect(linkAttributes.href).toBe('https://example.com/path');
+    expect(linkAttributes['data-testid']).toBe('actions-link');
+  });
+
+  it('obfuscates reset and mixed-case button input values', () => {
+    const reset = document.createElement('input');
+    reset.setAttribute('type', 'reset');
+    reset.setAttribute('value', 'Reset acme');
+    const submit = document.createElement('input');
+    submit.setAttribute('type', 'SUBMIT');
+    submit.setAttribute('value', 'Ship it');
+    const approvedReset = document.createElement('input');
+    approvedReset.setAttribute('type', 'reset');
+    approvedReset.setAttribute('value', 'Close');
+    const isRecordableText = (text: string) => text === 'Close';
+
+    const resetAttributes = (
+      serializeNode(reset, { privacySetting: 'strict' }) as elementNode
+    ).attributes;
+    const submitAttributes = (
+      serializeNode(submit, { privacySetting: 'strict' }) as elementNode
+    ).attributes;
+    const approvedResetAttributes = (
+      serializeNode(approvedReset, {
+        privacySetting: 'strict',
+        isRecordableText,
+      }) as elementNode
+    ).attributes;
+
+    expect(resetAttributes.value).not.toBe('Reset acme');
+    expect(resetAttributes.value).toHaveLength('Reset acme'.length);
+    expect(submitAttributes.value).not.toBe('Ship it');
+    expect(submitAttributes.value).toHaveLength('Ship it'.length);
+    expect(approvedResetAttributes.value).toBe('Close');
+  });
+
+  it('keeps attributes on elements with data-hl-record', () => {
+    const button = document.createElement('button');
+    button.setAttribute('data-hl-record', '');
+    button.setAttribute('aria-label', 'More actions for acme');
+    button.setAttribute('title', 'acme');
+
+    const serialized = serializeNode(button, {
+      privacySetting: 'strict',
+    }) as elementNode;
+
+    expect(serialized.attributes['aria-label']).toBe('More actions for acme');
+    expect(serialized.attributes.title).toBe('acme');
+  });
+
+  it('obfuscates form attributes when a control is named hasAttribute', () => {
+    const form = document.createElement('form');
+    form.setAttribute('aria-label', 'acme');
+    const input = document.createElement('input');
+    input.name = 'hasAttribute';
+    form.append(input);
+    Object.defineProperty(form, 'hasAttribute', { value: input });
+
+    expect((form as any).hasAttribute).toBe(input);
+
+    const serialized = serializeNode(form, {
+      privacySetting: 'strict',
+    }) as elementNode;
+
+    expect(serialized.attributes['aria-label']).not.toBe('acme');
+  });
+
+  it.each(['none', 'default'] as const)(
+    'leaves text attributes unchanged with %s privacy',
+    (privacySetting) => {
+      const button = document.createElement('button');
+      button.setAttribute('aria-label', 'acme-prod');
+      button.setAttribute('title', 'acme');
+
+      const serialized = serializeNode(button, {
+        privacySetting,
+      }) as elementNode;
+
+      expect(serialized.attributes['aria-label']).toBe('acme-prod');
+      expect(serialized.attributes.title).toBe('acme');
+    },
+  );
 });

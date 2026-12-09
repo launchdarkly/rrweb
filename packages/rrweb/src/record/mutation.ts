@@ -7,6 +7,7 @@ import {
   maskInputValue,
   needMaskingText,
   obfuscateText,
+  obfuscateTextAttribute,
   serializeNodeWithId,
   shouldObfuscateTextByDefault,
   toLowerCase,
@@ -87,6 +88,7 @@ export default class MutationBuffer {
   private inlineImages: observerParam['inlineImages'];
   private inlineVideos: observerParam['inlineVideos'];
   private privacySetting: observerParam['privacySetting'];
+  private isRecordableText: observerParam['isRecordableText'];
   private slimDOMOptions: observerParam['slimDOMOptions'];
   private dataURLOptions: observerParam['dataURLOptions'];
   private doc: observerParam['doc'];
@@ -115,6 +117,7 @@ export default class MutationBuffer {
         'inlineImages',
         'inlineVideos',
         'privacySetting',
+        'isRecordableText',
         'slimDOMOptions',
         'dataURLOptions',
         'doc',
@@ -326,6 +329,7 @@ export default class MutationBuffer {
         inlineImages: this.inlineImages,
         inlineVideos: this.inlineVideos,
         privacySetting: this.privacySetting,
+        isRecordableText: this.isRecordableText,
         onSerialize: (currentN) => {
           if (isSerializedIframe(currentN, this.mirror)) {
             this.iframeManager.addIframe(currentN as HTMLIFrameElement);
@@ -377,10 +381,16 @@ export default class MutationBuffer {
           const obfuscateDefaultPrivacy =
             this.privacySetting === 'default' &&
             shouldObfuscateTextByDefault(value);
+          const trimmedValue = value?.trim();
+          const shouldRecordText =
+            enableStrictPrivacy &&
+            !!trimmedValue &&
+            !!this.isRecordableText?.(trimmedValue);
           const highlightOverwriteRecord =
             text.node?.parentElement?.getAttribute('data-hl-record');
           if (
-            (enableStrictPrivacy || obfuscateDefaultPrivacy) &&
+            ((enableStrictPrivacy && !shouldRecordText) ||
+              obfuscateDefaultPrivacy) &&
             !highlightOverwriteRecord &&
             value
           ) {
@@ -580,11 +590,18 @@ export default class MutationBuffer {
           }
           /* End Highlight Code */
           // overwrite attribute if the mutations was triggered in same time
-          item.attributes[attributeName] = transformAttribute(
-            this.doc,
+          item.attributes[attributeName] = obfuscateTextAttribute(
             tagNameLower,
+            target,
             toLowerCase(attributeName),
-            value,
+            transformAttribute(
+              this.doc,
+              tagNameLower,
+              toLowerCase(attributeName),
+              value,
+            ),
+            this.privacySetting,
+            this.isRecordableText,
           );
           if (attributeName === 'style') {
             const old = this.doc.createElement('span');

@@ -6,6 +6,7 @@ import type {
   KeepIframeSrcFn,
   ICanvas,
   DialogAttributes,
+  IsRecordableTextFn,
   PrivacySettingOption,
 } from './types';
 import { NodeType } from '@rrweb/types';
@@ -25,6 +26,7 @@ import {
   isShadowRoot,
   maskInputValue,
   obfuscateText,
+  obfuscateTextAttribute,
   shouldObfuscateTextByDefault,
   isNativeShadowDom,
   stringifyStylesheet,
@@ -414,6 +416,7 @@ function serializeNode(
     cssCaptured?: boolean;
     /** Highlight Options Start */
     privacySetting: PrivacySettingOption;
+    isRecordableText?: IsRecordableTextFn;
     /** Highlight Options End */
   },
 ): serializedNode | false {
@@ -436,6 +439,7 @@ function serializeNode(
     newlyAddedElement = false,
     cssCaptured = false,
     privacySetting,
+    isRecordableText,
   } = options;
   // Only record root id when document object is not the base document
   const rootId = getRootId(doc, mirror);
@@ -477,6 +481,7 @@ function serializeNode(
         keepIframeSrcFn,
         newlyAddedElement,
         privacySetting,
+        isRecordableText,
         rootId,
       });
     case n.TEXT_NODE:
@@ -485,6 +490,7 @@ function serializeNode(
         needsMask,
         maskTextFn,
         privacySetting,
+        isRecordableText,
         rootId,
         cssCaptured,
       });
@@ -518,12 +524,19 @@ function serializeTextNode(
     needsMask: boolean;
     maskTextFn: MaskTextFn | undefined;
     privacySetting: PrivacySettingOption;
+    isRecordableText?: IsRecordableTextFn;
     rootId: number | undefined;
     cssCaptured?: boolean;
   },
 ): serializedNode {
-  const { needsMask, maskTextFn, privacySetting, rootId, cssCaptured } =
-    options;
+  const {
+    needsMask,
+    maskTextFn,
+    privacySetting,
+    isRecordableText,
+    rootId,
+    cssCaptured,
+  } = options;
   // The parent node may not be a html element which has a tagName attribute.
   // So just let it be undefined which is ok in this use case.
   const parent = dom.parentNode(n);
@@ -556,8 +569,13 @@ function serializeTextNode(
     n.parentElement?.getAttribute('data-hl-record');
   const obfuscateDefaultPrivacy =
     privacySetting === 'default' && shouldObfuscateTextByDefault(textContent);
+  const trimmedTextContent = textContent?.trim();
+  const shouldRecordText =
+    enableStrictPrivacy &&
+    !!trimmedTextContent &&
+    !!isRecordableText?.(trimmedTextContent);
   if (
-    (enableStrictPrivacy || obfuscateDefaultPrivacy) &&
+    ((enableStrictPrivacy && !shouldRecordText) || obfuscateDefaultPrivacy) &&
     !highlightOverwriteRecord &&
     parentTagName
   ) {
@@ -603,6 +621,7 @@ function serializeElementNode(
      */
     newlyAddedElement?: boolean;
     privacySetting: PrivacySettingOption;
+    isRecordableText?: IsRecordableTextFn;
     rootId: number | undefined;
   },
 ): serializedNode | false {
@@ -621,6 +640,7 @@ function serializeElementNode(
     keepIframeSrcFn,
     newlyAddedElement = false,
     privacySetting,
+    isRecordableText,
     rootId,
   } = options;
   let needBlock = _isBlockedElement(n, blockClass, blockSelector);
@@ -632,11 +652,13 @@ function serializeElementNode(
   for (let i = 0; i < len; i++) {
     const attr = n.attributes[i];
     if (!ignoreAttribute(tagName, attr.name, attr.value)) {
-      attributes[attr.name] = transformAttribute(
-        doc,
+      attributes[attr.name] = obfuscateTextAttribute(
         tagName,
+        n,
         toLowerCase(attr.name),
-        attr.value,
+        transformAttribute(doc, tagName, toLowerCase(attr.name), attr.value),
+        privacySetting,
+        isRecordableText,
       );
     }
   }
@@ -678,15 +700,22 @@ function serializeElementNode(
       attributes.type !== 'button' &&
       value
     ) {
-      attributes.value = maskInputValue({
-        element: n,
-        type: getInputType(n),
+      attributes.value = obfuscateTextAttribute(
         tagName,
-        value,
-        overwriteRecord: n.getAttribute('data-hl-record'),
-        maskInputOptions,
-        maskInputFn,
-      });
+        n,
+        'value',
+        maskInputValue({
+          element: n,
+          type: getInputType(n),
+          tagName,
+          value,
+          overwriteRecord: n.getAttribute('data-hl-record'),
+          maskInputOptions,
+          maskInputFn,
+        }),
+        privacySetting,
+        isRecordableText,
+      );
     } else if (checked) {
       attributes.checked = checked;
     }
@@ -1062,6 +1091,7 @@ export function serializeNodeWithId(
     ) => unknown;
     iframeLoadTimeout?: number;
     privacySetting: PrivacySettingOption;
+    isRecordableText?: IsRecordableTextFn;
     onStylesheetLoad?: (
       linkNode: HTMLLinkElement,
       node: serializedElementNodeWithId,
@@ -1096,6 +1126,7 @@ export function serializeNodeWithId(
     newlyAddedElement = false,
     cssCaptured = false,
     privacySetting,
+    isRecordableText,
   } = options;
   let { needsMask } = options;
   let { preserveWhiteSpace = true } = options;
@@ -1130,6 +1161,7 @@ export function serializeNodeWithId(
     newlyAddedElement,
     cssCaptured,
     privacySetting,
+    isRecordableText,
   });
   if (!_serializedNode) {
     // TODO: dev only
@@ -1231,6 +1263,7 @@ export function serializeNodeWithId(
       keepIframeSrcFn,
       cssCaptured: false,
       privacySetting: overwrittenPrivacySetting,
+      isRecordableText,
     };
 
     if (
@@ -1309,6 +1342,7 @@ export function serializeNodeWithId(
             stylesheetLoadTimeout,
             keepIframeSrcFn,
             privacySetting,
+            isRecordableText,
           });
 
           if (serializedIframeNode) {
@@ -1363,6 +1397,7 @@ export function serializeNodeWithId(
             stylesheetLoadTimeout,
             keepIframeSrcFn,
             privacySetting,
+            isRecordableText,
           });
 
           if (serializedLinkNode) {
@@ -1411,6 +1446,7 @@ function snapshot(
     stylesheetLoadTimeout?: number;
     keepIframeSrcFn?: KeepIframeSrcFn;
     privacySetting: PrivacySettingOption;
+    isRecordableText?: IsRecordableTextFn;
   },
 ): serializedNodeWithId | null {
   const {
@@ -1436,6 +1472,7 @@ function snapshot(
     stylesheetLoadTimeout,
     keepIframeSrcFn = () => false,
     privacySetting = 'default',
+    isRecordableText,
   } = options || {};
   const maskInputOptions: MaskInputOptions =
     maskAllInputs === true
@@ -1490,6 +1527,7 @@ function snapshot(
     keepIframeSrcFn,
     newlyAddedElement: false,
     privacySetting,
+    isRecordableText,
   });
 }
 

@@ -69,6 +69,7 @@ export type SlimDOMOptions = Partial<{
 
 export type MaskTextFn = (text: string, element: HTMLElement | null) => string;
 export type MaskInputFn = (text: string, element: HTMLElement) => string;
+export type IsRecordableTextFn = (text: string) => boolean;
 
 export type KeepIframeSrcFn = (src: string) => boolean;
 
