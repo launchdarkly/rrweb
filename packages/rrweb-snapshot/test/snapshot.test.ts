@@ -541,6 +541,23 @@ describe('strict privacy', () => {
     expect(serialized.attributes.title).toBe('acme');
   });
 
+  it('obfuscates form attributes when a control is named hasAttribute', () => {
+    const form = document.createElement('form');
+    form.setAttribute('aria-label', 'acme');
+    const input = document.createElement('input');
+    input.name = 'hasAttribute';
+    form.append(input);
+    Object.defineProperty(form, 'hasAttribute', { value: input });
+
+    expect((form as any).hasAttribute).toBe(input);
+
+    const serialized = serializeNode(form, {
+      privacySetting: 'strict',
+    }) as elementNode;
+
+    expect(serialized.attributes['aria-label']).not.toBe('acme');
+  });
+
   it.each(['none', 'default'] as const)(
     'leaves text attributes unchanged with %s privacy',
     (privacySetting) => {

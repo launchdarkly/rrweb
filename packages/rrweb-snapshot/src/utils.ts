@@ -678,7 +678,7 @@ export function obfuscateTextAttribute(
 ): string | null {
   if (
     privacySetting !== 'strict' ||
-    element.hasAttribute('data-hl-record') ||
+    Element.prototype.hasAttribute.call(element, 'data-hl-record') ||
     !value
   ) {
     return value;
