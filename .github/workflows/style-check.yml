@@ -2,10 +2,14 @@ name: Code Style Check
 
 on: [push, pull_request]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   prettier_check:
-    # In the forked PR, it's hard to format code and push to the branch directly, so the action only check the format correctness.
-    if: github.event_name != 'push' && github.event.pull_request.head.repo.full_name != 'rrweb-io/rrweb'
+    # PRs (including forks) get a read-only check.
+    if: github.event_name == 'pull_request'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -26,8 +30,9 @@ jobs:
         run: yarn prettier --check '**/*.{ts,md}'
 
   prettier:
-    # Skip the format code action in forked PRs
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == 'rrweb-io/rrweb'
+    # Same-repository branch pushes may receive an automatic formatting commit.
+    # Never push formatting commits to the default branch.
+    if: github.event_name == 'push' && github.ref_type == 'branch' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -35,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.ref_name }}
       - name: Enable Corepack
         run: corepack enable
       - name: Setup Node
@@ -52,5 +57,5 @@ jobs:
         uses: stefanzweifel/git-auto-commit-action@3ea6ae190baf489ba007f7c92608f33ce20ef04a # v4
         with:
           commit_message: Apply formatting changes
-          branch: ${{ github.head_ref }}
+          branch: ${{ github.ref_name }}
           file_pattern: ':!packages/rrweb-player/.svelte-kit/ambient.d.ts'

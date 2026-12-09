@@ -55,7 +55,7 @@ export class CanvasManager {
     debug: (...args: Parameters<typeof console.debug>) => void;
     warn: (...args: Parameters<typeof console.warn>) => void;
   };
-  private worker: ImageBitmapDataURLRequestWorker;
+  private worker?: ImageBitmapDataURLRequestWorker;
   private snapshotInProgressMap: Map<number, boolean> = new Map();
   private lastSnapshotTime: Map<number, number> = new Map();
   private options: Options;
@@ -102,9 +102,41 @@ export class CanvasManager {
     this.mirror = options.mirror;
     this.logger = options.logger;
 
-    this.worker =
+    this.options = options;
+
+    // Avoid constructing the worker unless canvas recording (or an explicit
+    // snapshot) actually needs it. This keeps the recorder usable in non-browser
+    // environments and avoids an unnecessary worker for DOM-only recordings.
+    if (recordCanvas) this.getWorker();
+
+    if (recordCanvas && sampling === 'all') {
+      this.debug(null, 'initializing canvas mutation observer', { sampling });
+      this.initCanvasMutationObserver(win, blockClass, blockSelector);
+    } else if (recordCanvas && typeof sampling === 'number') {
+      this.debug(null, 'initializing canvas fps observer', { sampling });
+      this.initCanvasFPSObserver(
+        recordLocalVideos,
+        recordRemoteVideos,
+        sampling,
+        win,
+        blockClass,
+        blockSelector,
+        {
+          initialSnapshotDelay,
+          dataURLOptions,
+        },
+        options.resizeFactor,
+        options.maxSnapshotDimension,
+      );
+    }
+  }
+
+  private getWorker(): ImageBitmapDataURLRequestWorker {
+    if (this.worker) return this.worker;
+
+    const worker =
       new ImageBitmapDataURLWorker() as ImageBitmapDataURLRequestWorker;
-    this.worker.onmessage = (e) => {
+    worker.onmessage = (e) => {
       const { id } = e.data;
       this.snapshotInProgressMap.set(id, false);
 
@@ -150,29 +182,8 @@ export class CanvasManager {
       this.debug(null, 'canvas worker recording mutation', mutation);
       this.mutationCb(mutation);
     };
-
-    this.options = options;
-
-    if (recordCanvas && sampling === 'all') {
-      this.debug(null, 'initializing canvas mutation observer', { sampling });
-      this.initCanvasMutationObserver(win, blockClass, blockSelector);
-    } else if (recordCanvas && typeof sampling === 'number') {
-      this.debug(null, 'initializing canvas fps observer', { sampling });
-      this.initCanvasFPSObserver(
-        recordLocalVideos,
-        recordRemoteVideos,
-        sampling,
-        win,
-        blockClass,
-        blockSelector,
-        {
-          initialSnapshotDelay,
-          dataURLOptions,
-        },
-        options.resizeFactor,
-        options.maxSnapshotDimension,
-      );
-    }
+    this.worker = worker;
+    return worker;
   }
 
   private debug(
@@ -294,7 +305,7 @@ export class CanvasManager {
         width: bitmap.width,
         height: bitmap.height,
       });
-      this.worker.postMessage(
+      this.getWorker().postMessage(
         {
           id,
           bitmap,
@@ -507,7 +518,7 @@ export class CanvasManager {
                 offsetY,
               });
 
-              this.worker.postMessage(
+              this.getWorker().postMessage(
                 {
                   id,
                   bitmap,

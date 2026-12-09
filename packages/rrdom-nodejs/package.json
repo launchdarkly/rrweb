@@ -20,7 +20,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rrweb-io/rrweb.git"
+    "url": "git+https://github.com/rrweb-io/rrweb.git",
+    "directory": "packages/rrdom-nodejs"
   },
   "license": "MIT",
   "type": "module",
@@ -57,9 +58,9 @@
     "eslint": "^8.15.0",
     "puppeteer": "^9.1.1",
     "typescript": "^5.4.5",
-    "vite": "^6.4.2",
+    "vite": "^8.3.6",
     "vite-plugin-dts": "^3.9.1",
-    "vitest": "^3.2.6"
+    "vitest": "^1.6.1"
   },
   "dependencies": {
     "@highlight-run/rrdom": "workspace:*",

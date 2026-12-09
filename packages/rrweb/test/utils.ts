@@ -307,6 +307,7 @@ function stringifyDomSnapshot(mhtml: string): string {
 
 export async function assertSnapshot(
   snapshotsOrPage: eventWithTime[] | puppeteer.Page,
+  useOwnFile: boolean | string = false,
 ) {
   let snapshots: eventWithTime[];
   if (!Array.isArray(snapshotsOrPage)) {
@@ -324,7 +325,30 @@ export async function assertSnapshot(
   }
 
   expect(snapshots).toBeDefined();
-  expect(stringifySnapshots(snapshots)).toMatchSnapshot();
+
+  if (useOwnFile) {
+    // e.g. 'mutation.test.ts > mutation > add elements at once'
+    // Vitest 1 included the test file in `currentTestName`; Vitest 3 does not.
+    const { currentTestName, testPath } = expect.getState();
+    const testFile = testPath?.split(/[\\/]/).pop();
+    const longFname = (
+      testFile && !currentTestName.startsWith(`${testFile} `)
+        ? `${testFile} > ${currentTestName}`
+        : currentTestName
+    )
+      .split('/')
+      .pop()!;
+    const file = longFname.split(' > ')[0].replace('.test.ts', '');
+    if (typeof useOwnFile !== 'string') {
+      useOwnFile = longFname.substring(longFname.indexOf(' > ') + 3);
+    }
+    useOwnFile = useOwnFile.replace(/ > /g, '.').replace(/\s/g, '-');
+
+    const fname = `./__${file}.snapshots__/${useOwnFile}.json`;
+    await expect(stringifySnapshots(snapshots)).toMatchFileSnapshot(fname);
+  } else {
+    await expect(stringifySnapshots(snapshots)).toMatchSnapshot();
+  }
 }
 
 export function replaceLast(str: string, find: string, replace: string) {
