@@ -14,7 +14,12 @@ import {
   startServer,
   waitForRAF,
 } from '../utils';
-import { EventType, eventWithTime, listenerHandler } from '@rrweb/types';
+import {
+  EventType,
+  eventWithTime,
+  IncrementalSource,
+  listenerHandler,
+} from '@rrweb/types';
 import { recordOptions } from '../../src/types';
 
 interface IWindow extends Window {
@@ -29,6 +34,10 @@ interface IWindow extends Window {
 
 describe('mutation', () => {
   vi.setConfig({ testTimeout: 100_000 });
+  type MutationPrivacyOptions = {
+    privacySetting?: 'strict' | 'default' | 'none';
+    recordableText?: boolean;
+  };
   let code: ISuite['code'];
   let page: ISuite['page'];
   let browser: ISuite['browser'];
@@ -54,7 +63,10 @@ describe('mutation', () => {
     await browser.close();
   });
 
-  const setup = async (htmlfile) => {
+  const setup = async (
+    htmlfile,
+    options: MutationPrivacyOptions = {},
+  ) => {
     page = await browser.newPage();
     page.on('console', (msg) => {
       console.log(msg.text());
@@ -76,17 +88,24 @@ describe('mutation', () => {
 
     page.on('console', (msg) => console.log('PAGE LOG:', msg.text()));
 
-    await page.evaluate(() => {
-      const { record } = (window as unknown as IWindow).rrweb;
-      record({
-        emit: (window as unknown as IWindow).emit,
-        // The fork defaults to highlight-block; these upstream fixtures use rr-block.
-        blockClass: 'rr-block',
-        slimDOMOptions: {
-          comment: true,
-        },
-      });
-    });
+    await page.evaluate(
+      ({ privacySetting, recordableText }: MutationPrivacyOptions) => {
+        const { record } = (window as unknown as IWindow).rrweb;
+        record({
+          emit: (window as unknown as IWindow).emit,
+          // The fork defaults to highlight-block; these upstream fixtures use rr-block.
+          blockClass: 'rr-block',
+          slimDOMOptions: {
+            comment: true,
+          },
+          privacySetting,
+          isRecordableText: recordableText
+            ? (text: string) => text === 'Close'
+            : undefined,
+        });
+      },
+      options,
+    );
 
     await waitForRAF(page);
   };
@@ -378,5 +397,82 @@ describe('mutation', () => {
       [EventType.IncrementalSnapshot, EventType.FullSnapshot].includes(e.type),
     );
     await assertSnapshot(mutations, true);
+  });
+
+  it('applies recordable text and strict attribute privacy to mutations', async () => {
+    await setup('mutation.html', {
+      privacySetting: 'strict',
+      recordableText: true,
+    });
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `
+          <div id="approved">Before</div>
+          <div id="private">Before</div>
+          <button id="button" aria-label="Before"></button>
+        `,
+      );
+    });
+    await waitForRAF(page);
+    events = [];
+
+    await page.evaluate(() => {
+      document.querySelector('#approved')!.firstChild!.textContent = 'Close';
+      document.querySelector('#private')!.firstChild!.textContent = 'acme';
+      document.querySelector('#button')!.setAttribute('aria-label', 'acme');
+    });
+    await waitForRAF(page);
+
+    const mutationEvent = events.find(
+      (event) =>
+        event.type === EventType.IncrementalSnapshot &&
+        event.data.source === IncrementalSource.Mutation,
+    );
+    expect(mutationEvent).toBeDefined();
+    if (
+      !mutationEvent ||
+      mutationEvent.type !== EventType.IncrementalSnapshot ||
+      mutationEvent.data.source !== IncrementalSource.Mutation
+    ) {
+      return;
+    }
+    expect(mutationEvent.data.texts.map(({ value }) => value)).toContain(
+      'Close',
+    );
+    const privateText = mutationEvent.data.texts.find(
+      ({ value }) => value.length === 4 && value !== 'Close',
+    );
+    expect(privateText?.value).not.toBe('acme');
+    expect(privateText?.value).toHaveLength(4);
+    const privateLabel = mutationEvent.data.attributes.find(
+      ({ attributes }) => 'aria-label' in attributes,
+    )?.attributes['aria-label'];
+    expect(privateLabel).not.toBe('acme');
+    expect(privateLabel).toHaveLength(4);
+
+    events = [];
+    await page.evaluate(() => {
+      document.querySelector('#button')!.setAttribute('aria-label', 'Close');
+    });
+    await waitForRAF(page);
+
+    const closeMutation = events.find(
+      (event) =>
+        event.type === EventType.IncrementalSnapshot &&
+        event.data.source === IncrementalSource.Mutation,
+    );
+    expect(closeMutation).toBeDefined();
+    if (
+      !closeMutation ||
+      closeMutation.type !== EventType.IncrementalSnapshot ||
+      closeMutation.data.source !== IncrementalSource.Mutation
+    ) {
+      return;
+    }
+    const closeLabel = closeMutation.data.attributes.find(
+      ({ attributes }) => 'aria-label' in attributes,
+    )?.attributes['aria-label'];
+    expect(closeLabel).toBe('Close');
   });
 });

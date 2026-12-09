@@ -13,6 +13,7 @@ export {
   isShadowRoot,
   maskInputValue,
   obfuscateText,
+  obfuscateTextAttribute,
   shouldObfuscateTextByDefault,
   isElementSrcBlocked,
   isNativeShadowDom,

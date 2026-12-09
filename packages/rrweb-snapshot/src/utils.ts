@@ -12,9 +12,11 @@
  */
 import type {
   idNodeMap,
+  IsRecordableTextFn,
   MaskInputFn,
   MaskInputOptions,
   nodeMetaMap,
+  PrivacySettingOption,
 } from './types';
 
 import { NodeType } from '@rrweb/types';
@@ -649,6 +651,54 @@ export function obfuscateText(text: string): string {
       })
       .join(' ') || '';
   return text;
+}
+
+const TEXT_ATTRIBUTES = new Set([
+  'aria-label',
+  'aria-description',
+  'aria-roledescription',
+  'aria-valuetext',
+  'aria-placeholder',
+  'aria-braillelabel',
+  'title',
+  'alt',
+  'placeholder',
+  'label',
+]);
+
+const BUTTON_INPUT_TYPES = new Set(['submit', 'button', 'reset']);
+
+export function obfuscateTextAttribute(
+  tagName: string,
+  element: HTMLElement,
+  name: string,
+  value: string | null,
+  privacySetting: PrivacySettingOption,
+  isRecordableText?: IsRecordableTextFn,
+): string | null {
+  if (
+    privacySetting !== 'strict' ||
+    element.hasAttribute('data-hl-record') ||
+    !value
+  ) {
+    return value;
+  }
+
+  const isTextAttribute = TEXT_ATTRIBUTES.has(name);
+  const isButtonInputValue =
+    name === 'value' &&
+    tagName === 'input' &&
+    BUTTON_INPUT_TYPES.has(getInputType(element) ?? '');
+
+  if (!isTextAttribute && !isButtonInputValue) {
+    return value;
+  }
+
+  if (isRecordableText?.(value.trim())) {
+    return value;
+  }
+
+  return obfuscateText(value);
 }
 
 // returns true if the tag name is an element type that should have its source blocked
