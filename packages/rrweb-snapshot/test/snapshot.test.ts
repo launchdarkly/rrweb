@@ -11,6 +11,10 @@ import snapshot, {
 } from '../src/snapshot';
 import { elementNode, serializedNodeWithId } from '../src/types';
 import { Mirror, absolutifyURLs } from '../src/utils';
+import type {
+  IsRecordableAttributeFn,
+  PrivacySettingOption,
+} from '../src/types';
 
 const serializeNode = (node: Node): serializedNodeWithId | null => {
   return serializeNodeWithId(node, {
@@ -426,6 +430,217 @@ describe('jsdom snapshot', () => {
     });
     expect(sn).toMatchObject({
       type: 0,
+    });
+  });
+});
+
+describe('strict identifier attribute privacy', () => {
+  const createDocument = () => document.implementation.createHTMLDocument();
+
+  const serializeAttributes = (
+    doc: Document,
+    element: Element,
+    options: {
+      privacySetting?: PrivacySettingOption;
+      isRecordableAttribute?: IsRecordableAttributeFn;
+    } = {},
+  ) => {
+    const mirror = new Mirror();
+    snapshot(doc, {
+      mirror,
+      privacySetting: options.privacySetting ?? 'strict',
+      isRecordableAttribute: options.isRecordableAttribute,
+    });
+    return (mirror.getMeta(element) as elementNode).attributes;
+  };
+
+  it('obfuscates identifier attributes and non-input values', () => {
+    const doc = createDocument();
+    const element = doc.createElement('div');
+    const attributes = {
+      id: 'project-flag-key',
+      name: 'project-flag-key',
+      for: 'project-flag-key',
+      form: 'project-flag-key',
+      list: 'project-flag-key',
+      headers: 'project-flag-key',
+      'data-project-key': 'project-flag-key',
+      value: 'project-flag-key',
+    };
+    for (const [name, value] of Object.entries(attributes)) {
+      element.setAttribute(name, value);
+    }
+    doc.body.append(element);
+
+    const serialized = serializeAttributes(doc, element);
+
+    for (const [name, value] of Object.entries(attributes)) {
+      expect(serialized[name]).not.toBe(value);
+    }
+  });
+
+  it('obfuscates option and checkbox, radio, and hidden input values', () => {
+    const doc = createDocument();
+    const elements: Element[] = [];
+    const option = doc.createElement('option');
+    option.setAttribute('value', 'option-flag-key');
+    elements.push(option);
+    const select = doc.createElement('select');
+    select.append(option);
+    select.value = 'option-flag-key';
+    elements.push(select);
+    const textarea = doc.createElement('textarea');
+    textarea.value = 'textarea-flag-key';
+    elements.push(textarea);
+    for (const type of ['checkbox', 'radio', 'hidden']) {
+      const input = doc.createElement('input');
+      input.type = type;
+      input.setAttribute('value', `${type}-flag-key`);
+      elements.push(input);
+    }
+    doc.body.append(
+      select,
+      textarea,
+      ...elements.filter((element) => element.tagName === 'INPUT'),
+    );
+
+    for (const element of elements) {
+      const serialized = serializeAttributes(doc, element);
+      let rawValue = element.getAttribute('value');
+      if (element.tagName.toLowerCase() === 'textarea') {
+        rawValue = (element as HTMLTextAreaElement).value;
+      } else if (element.tagName.toLowerCase() === 'select') {
+        rawValue = (element as HTMLSelectElement).value;
+      }
+      expect(serialized.value).not.toBe(rawValue);
+    }
+  });
+
+  it('preserves values that are empty, boolean, numeric, or opted out', () => {
+    const doc = createDocument();
+    const element = doc.createElement('div');
+    const values = {
+      'data-empty': '',
+      'data-true': 'true',
+      'data-false': 'false',
+      'data-integer': '-42',
+      'data-decimal': '-42.5',
+      'data-rr-session': 'session-key',
+      'aria-label': 'flag-label',
+      title: 'flag-title',
+      alt: 'flag-alt',
+      placeholder: 'flag-placeholder',
+      label: 'flag-label',
+    };
+    for (const [name, value] of Object.entries(values)) {
+      element.setAttribute(name, value);
+    }
+    doc.body.append(element);
+
+    const serialized = serializeAttributes(doc, element);
+
+    for (const [name, value] of Object.entries(values)) {
+      expect(serialized[name]).toBe(value);
+    }
+  });
+
+  it('preserves sensitive attributes on elements with data-hl-record', () => {
+    const doc = createDocument();
+    const element = doc.createElement('div');
+    element.setAttribute('data-hl-record', 'record');
+    element.setAttribute('id', 'project-flag-key');
+    element.setAttribute('data-project-key', 'project-flag-key');
+    doc.body.append(element);
+
+    const serialized = serializeAttributes(doc, element);
+
+    expect(serialized.id).toBe('project-flag-key');
+    expect(serialized['data-project-key']).toBe('project-flag-key');
+    expect(serialized['data-hl-record']).toBe('record');
+  });
+
+  it('preserves SVG ids and callback-approved attributes', () => {
+    const doc = createDocument();
+    const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const symbol = doc.createElementNS('http://www.w3.org/2000/svg', 'symbol');
+    symbol.setAttribute('id', 'svg-symbol-key');
+    svg.append(symbol);
+    const callbackElement = doc.createElement('div');
+    callbackElement.setAttribute('id', 'approved-key');
+    doc.body.append(svg, callbackElement);
+    const isRecordableAttribute = vi.fn((name: string) => name === 'id');
+
+    expect(serializeAttributes(doc, symbol).id).toBe('svg-symbol-key');
+    expect(
+      serializeAttributes(doc, callbackElement, { isRecordableAttribute }).id,
+    ).toBe('approved-key');
+    expect(isRecordableAttribute).toHaveBeenCalledWith(
+      'id',
+      'approved-key',
+      callbackElement,
+    );
+  });
+
+  it('obfuscates a sensitive attribute when the callback throws', () => {
+    const doc = createDocument();
+    const element = doc.createElement('div');
+    element.setAttribute('id', 'project-flag-key');
+    doc.body.append(element);
+
+    const serialized = serializeAttributes(doc, element, {
+      isRecordableAttribute: () => {
+        throw new Error('callback failure');
+      },
+    });
+
+    expect(serialized.id).not.toBe('project-flag-key');
+  });
+
+  it('leaves button and text input values to maskInputValue', () => {
+    const doc = createDocument();
+    const button = doc.createElement('input');
+    button.type = 'button';
+    button.setAttribute('value', 'button-label');
+    const text = doc.createElement('input');
+    text.type = 'text';
+    text.value = 'text-value';
+    const search = doc.createElement('input');
+    search.type = 'search';
+    search.value = 'search-value';
+    const password = doc.createElement('input');
+    password.type = 'password';
+    password.value = 'password-value';
+    doc.body.append(button, text, search, password);
+
+    expect(serializeAttributes(doc, button).value).toBe('button-label');
+    expect(serializeAttributes(doc, text).value).toBe('text-value');
+    expect(serializeAttributes(doc, search).value).toBe('search-value');
+    expect(serializeAttributes(doc, password).value).toBe(
+      '*'.repeat('password-value'.length),
+    );
+  });
+
+  it('preserves identifier attributes when privacy is default or none', () => {
+    const doc = createDocument();
+    const element = doc.createElement('div');
+    element.setAttribute('id', 'project-flag-key');
+    element.setAttribute('data-project-key', 'project-flag-key');
+    element.setAttribute('value', 'project-flag-key');
+    doc.body.append(element);
+
+    expect(
+      serializeAttributes(doc, element, { privacySetting: 'default' }),
+    ).toMatchObject({
+      id: 'project-flag-key',
+      'data-project-key': 'project-flag-key',
+      value: 'project-flag-key',
+    });
+    expect(
+      serializeAttributes(doc, element, { privacySetting: 'none' }),
+    ).toMatchObject({
+      id: 'project-flag-key',
+      'data-project-key': 'project-flag-key',
+      value: 'project-flag-key',
     });
   });
 });

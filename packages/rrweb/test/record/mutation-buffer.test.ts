@@ -3,6 +3,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Mirror, snapshot } from 'rrweb-snapshot';
+import type {
+  IsRecordableAttributeFn,
+  PrivacySettingOption,
+} from 'rrweb-snapshot';
 import MutationBuffer from '../../src/record/mutation';
 import type { MutationBufferParam } from '../../src/types';
 
@@ -10,6 +14,8 @@ function createBuffer(
   doc: Document,
   mirror: Mirror,
   mutationCb: (p: unknown) => void = () => undefined,
+  privacySetting: PrivacySettingOption = 'default',
+  isRecordableAttribute?: IsRecordableAttributeFn,
 ): MutationBuffer {
   const buffer = new MutationBuffer();
   const noopManager = {
@@ -35,6 +41,8 @@ function createBuffer(
     keepIframeSrcFn: () => false,
     recordCanvas: false,
     inlineImages: false,
+    privacySetting,
+    isRecordableAttribute,
     slimDOMOptions: {},
     dataURLOptions: {},
     doc,
@@ -83,6 +91,52 @@ function childListMutation(
     attributeNamespace: null,
     oldValue: null,
   } as unknown as MutationRecord;
+}
+
+function recordAttributeMutation(
+  doc: Document,
+  target: Element,
+  attributeName: string,
+  value: string,
+  options: {
+    privacySetting?: PrivacySettingOption;
+    isRecordableAttribute?: IsRecordableAttributeFn;
+  } = {},
+): unknown {
+  const privacySetting = options.privacySetting ?? 'strict';
+  const mirror = new Mirror();
+  snapshot(doc, {
+    mirror,
+    privacySetting,
+    isRecordableAttribute: options.isRecordableAttribute,
+  });
+  const emitted: unknown[] = [];
+  const buffer = createBuffer(
+    doc,
+    mirror,
+    (payload) => emitted.push(payload),
+    privacySetting,
+    options.isRecordableAttribute,
+  );
+  const oldValue = target.getAttribute(attributeName);
+  target.setAttribute(attributeName, value);
+  buffer.processMutations([
+    {
+      type: 'attributes',
+      target,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName,
+      attributeNamespace: null,
+      oldValue,
+    } as unknown as MutationRecord,
+  ] as unknown as Parameters<typeof buffer.processMutations>[0]);
+  const payload = emitted[0] as {
+    attributes: { attributes: Record<string, unknown> }[];
+  };
+  return payload.attributes[0]?.attributes[attributeName];
 }
 
 /** Stencil-like dropdown: host + light-DOM slotted header + shadow tree w/ named slot. */
@@ -291,5 +345,227 @@ describe('MutationBuffer style diff under a strict CSP', () => {
     expect(attributes).toHaveLength(1);
     expect(attributes[0].id).toBe(mirror.getId(target));
     expect(attributes[0].attributes.style).toEqual({ display: false });
+  });
+});
+
+describe('MutationBuffer strict identifier attribute privacy', () => {
+  const scenarios: {
+    description: string;
+    tagName: string;
+    attributeName: string;
+    value: string;
+    expected: 'obfuscated' | 'raw' | 'password-masked';
+    inputType?: string;
+    namespace?: string;
+    recordElement?: boolean;
+    isRecordableAttribute?: IsRecordableAttributeFn;
+  }[] = [
+    ...['id', 'name', 'for', 'form', 'list', 'headers'].map(
+      (attributeName) => ({
+        description: `${attributeName} identifiers`,
+        tagName: 'div',
+        attributeName,
+        value: 'project-flag-key',
+        expected: 'obfuscated' as const,
+      }),
+    ),
+    {
+      description: 'data attributes',
+      tagName: 'div',
+      attributeName: 'data-project-key',
+      value: 'project-flag-key',
+      expected: 'obfuscated',
+    },
+    ...[
+      { tagName: 'div', inputType: undefined },
+      { tagName: 'option', inputType: undefined },
+      { tagName: 'input', inputType: 'checkbox' },
+      { tagName: 'input', inputType: 'radio' },
+      { tagName: 'input', inputType: 'hidden' },
+      { tagName: 'textarea', inputType: undefined },
+      { tagName: 'select', inputType: undefined },
+    ].map(({ tagName, inputType }) => ({
+      description: `value on ${inputType ?? tagName}`,
+      tagName,
+      attributeName: 'value',
+      value: 'project-flag-key',
+      expected: 'obfuscated' as const,
+      inputType,
+    })),
+    {
+      description: 'empty values',
+      tagName: 'div',
+      attributeName: 'data-empty',
+      value: '',
+      expected: 'raw',
+    },
+    ...['true', 'false', '-42', '-42.5'].map((value) => ({
+      description: `boolean or numeric value ${value}`,
+      tagName: 'div',
+      attributeName: 'data-value',
+      value,
+      expected: 'raw' as const,
+    })),
+    {
+      description: 'data-hl-record',
+      tagName: 'div',
+      attributeName: 'data-hl-record',
+      value: 'record',
+      expected: 'raw',
+    },
+    {
+      description: 'data-rr attributes',
+      tagName: 'div',
+      attributeName: 'data-rr-session',
+      value: 'session-key',
+      expected: 'raw',
+    },
+    {
+      description: 'elements with data-hl-record',
+      tagName: 'div',
+      attributeName: 'id',
+      value: 'project-flag-key',
+      expected: 'raw',
+      recordElement: true,
+    },
+    {
+      description: 'SVG ids',
+      tagName: 'symbol',
+      attributeName: 'id',
+      value: 'svg-symbol-key',
+      expected: 'raw',
+      namespace: 'http://www.w3.org/2000/svg',
+    },
+    {
+      description: 'callback-approved attributes',
+      tagName: 'div',
+      attributeName: 'id',
+      value: 'approved-key',
+      expected: 'raw',
+      isRecordableAttribute: () => true,
+    },
+    {
+      description: 'throwing callbacks',
+      tagName: 'div',
+      attributeName: 'id',
+      value: 'project-flag-key',
+      expected: 'obfuscated',
+      isRecordableAttribute: () => {
+        throw new Error('callback failure');
+      },
+    },
+    {
+      description: 'button input values',
+      tagName: 'input',
+      inputType: 'button',
+      attributeName: 'value',
+      value: 'button-label',
+      expected: 'raw',
+    },
+    {
+      description: 'text input values',
+      tagName: 'input',
+      inputType: 'text',
+      attributeName: 'value',
+      value: 'text-value',
+      expected: 'raw',
+    },
+    {
+      description: 'search input values',
+      tagName: 'input',
+      inputType: 'search',
+      attributeName: 'value',
+      value: 'search-value',
+      expected: 'raw',
+    },
+    {
+      description: 'password input values',
+      tagName: 'input',
+      inputType: 'password',
+      attributeName: 'value',
+      value: 'password-value',
+      expected: 'password-masked',
+    },
+    ...['aria-label', 'title', 'alt', 'placeholder', 'label'].map(
+      (attributeName) => ({
+        description: `${attributeName} attributes`,
+        tagName: 'div',
+        attributeName,
+        value: 'attribute-value',
+        expected: 'raw' as const,
+      }),
+    ),
+  ];
+
+  it.each(scenarios)('$description', (scenario) => {
+    const doc = document.implementation.createHTMLDocument();
+    const element = scenario.namespace
+      ? doc.createElementNS(scenario.namespace, scenario.tagName)
+      : doc.createElement(scenario.tagName);
+    if (scenario.inputType) {
+      (element as HTMLInputElement).type = scenario.inputType;
+    }
+    if (scenario.recordElement) {
+      element.setAttribute('data-hl-record', 'record');
+    }
+    element.setAttribute(scenario.attributeName, 'previous-value');
+    doc.body.append(element);
+
+    const recordedValue = recordAttributeMutation(
+      doc,
+      element,
+      scenario.attributeName,
+      scenario.value,
+      { isRecordableAttribute: scenario.isRecordableAttribute },
+    );
+
+    if (scenario.expected === 'obfuscated') {
+      expect(recordedValue).not.toBe(scenario.value);
+    } else if (scenario.expected === 'password-masked') {
+      expect(recordedValue).toBe('*'.repeat(scenario.value.length));
+    } else {
+      expect(recordedValue).toBe(scenario.value);
+    }
+  });
+
+  it('preserves identifier values when privacy is default or none', () => {
+    for (const privacySetting of ['default', 'none'] as const) {
+      const doc = document.implementation.createHTMLDocument();
+      const element = doc.createElement('div');
+      element.setAttribute('id', 'previous-id');
+      element.setAttribute('data-project-key', 'previous-key');
+      element.setAttribute('value', 'previous-value');
+      doc.body.append(element);
+
+      expect(
+        recordAttributeMutation(doc, element, 'id', 'project-flag-key', {
+          privacySetting,
+        }),
+      ).toBe('project-flag-key');
+      expect(
+        recordAttributeMutation(
+          doc,
+          element,
+          'data-project-key',
+          'project-flag-key',
+          { privacySetting },
+        ),
+      ).toBe('project-flag-key');
+      expect(
+        recordAttributeMutation(doc, element, 'value', 'project-flag-key', {
+          privacySetting,
+        }),
+      ).toBe('project-flag-key');
+
+      const checkbox = doc.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.setAttribute('value', 'previous-checkbox-value');
+      doc.body.append(checkbox);
+      expect(
+        recordAttributeMutation(doc, checkbox, 'value', 'checkbox-value', {
+          privacySetting,
+        }),
+      ).toBe('checkbox-value');
+    }
   });
 });

@@ -4,6 +4,7 @@ import type {
   SlimDOMOptions,
   MaskInputFn,
   MaskTextFn,
+  IsRecordableAttributeFn,
 } from 'rrweb-snapshot';
 import type { IframeManager } from './record/iframe-manager';
 import type { ShadowDomManager } from './record/shadow-dom-manager';
@@ -102,6 +103,7 @@ export type recordOptions<T> = {
    * Text will be randomized. For example, instead of seeing "Hello World" in a recording, you will see "1fds1 j59a0".
    */
   privacySetting?: PrivacySettingOption;
+  isRecordableAttribute?: IsRecordableAttributeFn;
   logger?: {
     debug: (...args: Parameters<typeof console.debug>) => void;
     warn: (...args: Parameters<typeof console.warn>) => void;
@@ -139,6 +141,7 @@ export type observerParam = {
   inlineImages: boolean;
   inlineVideos: boolean;
   privacySetting: PrivacySettingOption;
+  isRecordableAttribute?: IsRecordableAttributeFn;
   userTriggeredOnInput: boolean;
   collectFonts: boolean;
   slimDOMOptions: SlimDOMOptions;
@@ -179,6 +182,7 @@ export type MutationBufferParam = Pick<
   | 'inlineImages'
   | 'inlineVideos'
   | 'privacySetting'
+  | 'isRecordableAttribute'
   | 'slimDOMOptions'
   | 'dataURLOptions'
   | 'doc'
