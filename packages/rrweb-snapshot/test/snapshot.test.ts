@@ -471,9 +471,9 @@ describe('strict identifier attribute privacy', () => {
     });
 
     expect(JSON.stringify(serialized)).not.toContain('secret-csrf-content');
-    expect(
-      (mirror.getMeta(viewportMeta) as elementNode).attributes.name,
-    ).toBe('viewport');
+    expect((mirror.getMeta(viewportMeta) as elementNode).attributes.name).toBe(
+      'viewport',
+    );
   });
 
   it('preserves slot names under strict privacy', () => {

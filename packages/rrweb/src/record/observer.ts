@@ -439,12 +439,14 @@ function initInputObserver({
       return;
     }
     let text = (target as HTMLInputElement).value;
+    let dedupText: string | undefined;
     let isChecked = false;
     const type: Lowercase<string> = getInputType(target) || '';
     const overwriteRecord = target.getAttribute('data-hl-record');
 
     if (type === 'radio' || type === 'checkbox') {
       isChecked = (target as HTMLInputElement).checked;
+      dedupText = text;
       text = obfuscateAttributeValue({
         name: 'value',
         value: text,
@@ -475,6 +477,7 @@ function initInputObserver({
       userTriggeredOnInput
         ? { text, isChecked, userTriggered }
         : { text, isChecked },
+      dedupText,
     );
     // if a radio was checked
     // the other radios with the same name attribute will be unchecked.
@@ -484,9 +487,10 @@ function initInputObserver({
         .querySelectorAll(`input[type="radio"][name="${name}"]`)
         .forEach((el) => {
           if (el !== target) {
+            const dedupText = (el as HTMLInputElement).value;
             const text = obfuscateAttributeValue({
               name: 'value',
-              value: (el as HTMLInputElement).value,
+              value: dedupText,
               element: el,
               privacySetting,
               isRecordableAttribute,
@@ -496,19 +500,20 @@ function initInputObserver({
               userTriggeredOnInput
                 ? { text, isChecked: !isChecked, userTriggered: false }
                 : { text, isChecked: !isChecked },
+              dedupText,
             );
           }
         });
     }
   }
-  function cbWithDedup(target: EventTarget, v: inputValue) {
+  function cbWithDedup(target: EventTarget, v: inputValue, dedupText = v.text) {
     const lastInputValue = lastInputValueMap.get(target);
     if (
       !lastInputValue ||
-      lastInputValue.text !== v.text ||
+      lastInputValue.text !== dedupText ||
       lastInputValue.isChecked !== v.isChecked
     ) {
-      lastInputValueMap.set(target, v);
+      lastInputValueMap.set(target, { ...v, text: dedupText });
       const id = mirror.getId(target as Node);
       callbackWrapper(inputCb)({
         ...v,

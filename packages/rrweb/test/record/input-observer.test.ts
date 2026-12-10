@@ -52,15 +52,9 @@ describe('input observer privacy', () => {
     const inputEvents = recordInputEvents('strict');
     expect(inputEvents).toHaveLength(3);
 
-    const checkbox = inputEvents.find(
-      (event) => event.text.length === 'checkbox-project-key'.length,
-    )!;
-    const radioTarget = inputEvents.find(
-      (event) => event.text.length === 'radio-target-key'.length,
-    )!;
-    const radioSibling = inputEvents.find(
-      (event) => event.text.length === 'radio-sibling-key'.length,
-    )!;
+    const checkbox = inputEvents[0]!;
+    const radioTarget = inputEvents[1]!;
+    const radioSibling = inputEvents[2]!;
 
     expect(checkbox.text).not.toBe('checkbox-project-key');
     expect(checkbox.isChecked).toBe(true);

@@ -710,10 +710,7 @@ export function obfuscateAttributeValue({
   ) {
     return value;
   }
-  if (
-    attributeName === 'name' &&
-    tagName === 'meta'
-  ) {
+  if (attributeName === 'name' && tagName === 'meta') {
     return value;
   }
   if (attributeName === 'name' && tagName === 'slot') {
