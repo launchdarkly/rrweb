@@ -659,20 +659,25 @@ const URL_ATTRIBUTES = new Set([
   'formaction',
   'poster',
   'xlink:href',
-  'data',
-  'background',
 ]);
 
+const BACKGROUND_ATTRIBUTE_TAGS = new Set(['body', 'table', 'td', 'th']);
+
 export function sanitizeUrlAttribute(
+  tagName: string,
   name: string,
   value: string | null,
   sanitizeUrl?: SanitizeUrlFn,
 ): string | null {
-  if (
-    value === null ||
-    !sanitizeUrl ||
-    !URL_ATTRIBUTES.has(name.toLowerCase())
-  ) {
+  const normalizedName = name.toLowerCase();
+  const normalizedTagName = tagName.toLowerCase();
+  const isUrlAttribute =
+    URL_ATTRIBUTES.has(normalizedName) ||
+    (normalizedName === 'data' && normalizedTagName === 'object') ||
+    (normalizedName === 'background' &&
+      BACKGROUND_ATTRIBUTE_TAGS.has(normalizedTagName));
+
+  if (value === null || !sanitizeUrl || !isUrlAttribute) {
     return value;
   }
 

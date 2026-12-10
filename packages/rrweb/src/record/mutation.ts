@@ -597,6 +597,7 @@ export default class MutationBuffer {
             value,
           );
           item.attributes[attributeName] = sanitizeUrlAttribute(
+            tagNameLower,
             urlAttributeName,
             transformedValue,
             this.sanitizeUrl,

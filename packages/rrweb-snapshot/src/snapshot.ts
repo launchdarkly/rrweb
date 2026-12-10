@@ -650,6 +650,7 @@ function serializeElementNode(
         iframeSrc = transformedValue;
       }
       attributes[attr.name] = sanitizeUrlAttribute(
+        tagName,
         attr.name,
         transformedValue,
         sanitizeUrl,

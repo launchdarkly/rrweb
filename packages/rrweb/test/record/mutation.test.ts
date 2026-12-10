@@ -425,6 +425,40 @@ describe('mutation', () => {
     expect(serializedMutations).toContain(`sanitized:${expectedUrl}`);
   });
 
+  it('preserves data and background mutations on unsupported elements', async () => {
+    await setup('mutation.html', 'sanitize');
+    await page.evaluate(() => {
+      const div = document.createElement('div');
+      div.id = 'non-url-data';
+      const span = document.createElement('span');
+      span.id = 'non-url-background';
+      document.body.append(div, span);
+    });
+    await waitForRAF(page);
+    events = [];
+
+    await page.evaluate(() => {
+      document
+        .getElementById('non-url-data')
+        ?.setAttribute('data', '/private?key=secret');
+      document
+        .getElementById('non-url-background')
+        ?.setAttribute('background', '/background.png?key=secret');
+    });
+    await waitForRAF(page);
+    const mutations = events.filter(
+      (event) =>
+        event.type === EventType.IncrementalSnapshot &&
+        event.data.source === IncrementalSource.Mutation,
+    );
+    const serializedMutations = JSON.stringify(mutations);
+
+    expect(serializedMutations).toContain('"data":"/private?key=secret"');
+    expect(serializedMutations).toContain(
+      '"background":"/background.png?key=secret"',
+    );
+  });
+
   it('uses an empty URL attribute when mutation sanitization throws', async () => {
     await setup('mutation.html', 'throw');
     const { serializedMutations } = await mutateHref();

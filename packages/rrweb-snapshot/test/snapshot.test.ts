@@ -465,6 +465,22 @@ describe('URL attribute sanitization', () => {
     });
   });
 
+  it('preserves data and background attributes on unsupported elements', () => {
+    const div = document.createElement('div');
+    div.setAttribute('data', '/private?key=secret');
+    const span = document.createElement('span');
+    span.setAttribute('background', '/background.png?key=secret');
+    const sanitizeUrl = vi.fn((url: string) => `sanitized:${url}`);
+
+    expect(
+      (serializeNode(div, sanitizeUrl) as elementNode).attributes.data,
+    ).toBe('/private?key=secret');
+    expect(
+      (serializeNode(span, sanitizeUrl) as elementNode).attributes.background,
+    ).toBe('/background.png?key=secret');
+    expect(sanitizeUrl).not.toHaveBeenCalled();
+  });
+
   it('uses an empty value when the sanitizer throws and preserves defaults', () => {
     const anchor = document.createElement('a');
     anchor.setAttribute('href', '/path?secret=value');
