@@ -4,6 +4,7 @@ import {
   Mirror,
   getInputType,
   isCSSImportRule,
+  obfuscateAttributeValue,
   toLowerCase,
 } from 'rrweb-snapshot';
 import type { FontFaceSet } from 'css-font-loading-module';
@@ -405,6 +406,8 @@ function initInputObserver({
   ignoreSelector,
   maskInputOptions,
   maskInputFn,
+  privacySetting,
+  isRecordableAttribute,
   sampling,
   userTriggeredOnInput,
 }: observerParam): listenerHandler {
@@ -442,6 +445,13 @@ function initInputObserver({
 
     if (type === 'radio' || type === 'checkbox') {
       isChecked = (target as HTMLInputElement).checked;
+      text = obfuscateAttributeValue({
+        name: 'value',
+        value: text,
+        element: target,
+        privacySetting,
+        isRecordableAttribute,
+      });
     } else if (
       maskedInputType({
         maskInputOptions,
@@ -474,7 +484,13 @@ function initInputObserver({
         .querySelectorAll(`input[type="radio"][name="${name}"]`)
         .forEach((el) => {
           if (el !== target) {
-            const text = (el as HTMLInputElement).value;
+            const text = obfuscateAttributeValue({
+              name: 'value',
+              value: (el as HTMLInputElement).value,
+              element: el,
+              privacySetting,
+              isRecordableAttribute,
+            });
             cbWithDedup(
               el,
               userTriggeredOnInput
