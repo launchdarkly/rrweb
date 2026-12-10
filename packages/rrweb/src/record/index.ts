@@ -100,6 +100,7 @@ function record<T = eventWithTime>(
     plugins,
     keepIframeSrcFn = () => false,
     privacySetting = 'default',
+    isRecordableAttribute,
     ignoreCSSAttributes = new Set([]),
     styleSheetResyncInterval = 2000,
     errorHandler,
@@ -357,6 +358,7 @@ function record<T = eventWithTime>(
       inlineImages,
       inlineVideos,
       privacySetting,
+      isRecordableAttribute,
       sampling,
       slimDOMOptions,
       iframeManager,
@@ -407,6 +409,7 @@ function record<T = eventWithTime>(
       inlineImages,
       inlineVideos,
       privacySetting,
+      isRecordableAttribute,
       onSerialize: (n) => {
         if (isSerializedIframe(n, mirror)) {
           iframeManager.addIframe(n as HTMLIFrameElement);
@@ -575,6 +578,7 @@ function record<T = eventWithTime>(
           ignoreCSSAttributes,
           styleSheetResyncInterval,
           privacySetting,
+          isRecordableAttribute,
           plugins:
             plugins
               ?.filter((p) => p.observer)

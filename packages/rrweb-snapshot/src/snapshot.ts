@@ -4,6 +4,7 @@ import type {
   MaskTextFn,
   MaskInputFn,
   KeepIframeSrcFn,
+  IsRecordableAttributeFn,
   ICanvas,
   DialogAttributes,
   PrivacySettingOption,
@@ -23,6 +24,7 @@ import {
   is2DCanvasBlank,
   isElement,
   isShadowRoot,
+  obfuscateAttributeValue,
   maskInputValue,
   obfuscateText,
   shouldObfuscateTextByDefault,
@@ -414,6 +416,7 @@ function serializeNode(
     cssCaptured?: boolean;
     /** Highlight Options Start */
     privacySetting: PrivacySettingOption;
+    isRecordableAttribute?: IsRecordableAttributeFn;
     /** Highlight Options End */
   },
 ): serializedNode | false {
@@ -436,6 +439,7 @@ function serializeNode(
     newlyAddedElement = false,
     cssCaptured = false,
     privacySetting,
+    isRecordableAttribute,
   } = options;
   // Only record root id when document object is not the base document
   const rootId = getRootId(doc, mirror);
@@ -477,6 +481,7 @@ function serializeNode(
         keepIframeSrcFn,
         newlyAddedElement,
         privacySetting,
+        isRecordableAttribute,
         rootId,
       });
     case n.TEXT_NODE:
@@ -603,6 +608,7 @@ function serializeElementNode(
      */
     newlyAddedElement?: boolean;
     privacySetting: PrivacySettingOption;
+    isRecordableAttribute?: IsRecordableAttributeFn;
     rootId: number | undefined;
   },
 ): serializedNode | false {
@@ -621,6 +627,7 @@ function serializeElementNode(
     keepIframeSrcFn,
     newlyAddedElement = false,
     privacySetting,
+    isRecordableAttribute,
     rootId,
   } = options;
   let needBlock = _isBlockedElement(n, blockClass, blockSelector);
@@ -632,11 +639,21 @@ function serializeElementNode(
   for (let i = 0; i < len; i++) {
     const attr = n.attributes[i];
     if (!ignoreAttribute(tagName, attr.name, attr.value)) {
+      const value =
+        toLowerCase(attr.name) === 'value'
+          ? attr.value
+          : obfuscateAttributeValue({
+              name: attr.name,
+              value: attr.value,
+              element: n,
+              privacySetting,
+              isRecordableAttribute,
+            });
       attributes[attr.name] = transformAttribute(
         doc,
         tagName,
         toLowerCase(attr.name),
-        attr.value,
+        value,
       );
     }
   }
@@ -699,6 +716,15 @@ function serializeElementNode(
       // if it's already been changed
       delete attributes.selected;
     }
+  }
+  if (typeof attributes.value === 'string') {
+    attributes.value = obfuscateAttributeValue({
+      name: 'value',
+      value: attributes.value,
+      element: n,
+      privacySetting,
+      isRecordableAttribute,
+    });
   }
 
   if (tagName === 'dialog' && (n as HTMLDialogElement).open) {
@@ -1062,6 +1088,7 @@ export function serializeNodeWithId(
     ) => unknown;
     iframeLoadTimeout?: number;
     privacySetting: PrivacySettingOption;
+    isRecordableAttribute?: IsRecordableAttributeFn;
     onStylesheetLoad?: (
       linkNode: HTMLLinkElement,
       node: serializedElementNodeWithId,
@@ -1096,6 +1123,7 @@ export function serializeNodeWithId(
     newlyAddedElement = false,
     cssCaptured = false,
     privacySetting,
+    isRecordableAttribute,
   } = options;
   let { needsMask } = options;
   let { preserveWhiteSpace = true } = options;
@@ -1130,6 +1158,7 @@ export function serializeNodeWithId(
     newlyAddedElement,
     cssCaptured,
     privacySetting,
+    isRecordableAttribute,
   });
   if (!_serializedNode) {
     // TODO: dev only
@@ -1231,6 +1260,7 @@ export function serializeNodeWithId(
       keepIframeSrcFn,
       cssCaptured: false,
       privacySetting: overwrittenPrivacySetting,
+      isRecordableAttribute,
     };
 
     if (
@@ -1309,6 +1339,7 @@ export function serializeNodeWithId(
             stylesheetLoadTimeout,
             keepIframeSrcFn,
             privacySetting,
+            isRecordableAttribute,
           });
 
           if (serializedIframeNode) {
@@ -1363,6 +1394,7 @@ export function serializeNodeWithId(
             stylesheetLoadTimeout,
             keepIframeSrcFn,
             privacySetting,
+            isRecordableAttribute,
           });
 
           if (serializedLinkNode) {
@@ -1411,6 +1443,7 @@ function snapshot(
     stylesheetLoadTimeout?: number;
     keepIframeSrcFn?: KeepIframeSrcFn;
     privacySetting: PrivacySettingOption;
+    isRecordableAttribute?: IsRecordableAttributeFn;
   },
 ): serializedNodeWithId | null {
   const {
@@ -1436,6 +1469,7 @@ function snapshot(
     stylesheetLoadTimeout,
     keepIframeSrcFn = () => false,
     privacySetting = 'default',
+    isRecordableAttribute,
   } = options || {};
   const maskInputOptions: MaskInputOptions =
     maskAllInputs === true
@@ -1490,6 +1524,7 @@ function snapshot(
     keepIframeSrcFn,
     newlyAddedElement: false,
     privacySetting,
+    isRecordableAttribute,
   });
 }
 

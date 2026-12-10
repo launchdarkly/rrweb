@@ -12,9 +12,11 @@
  */
 import type {
   idNodeMap,
+  IsRecordableAttributeFn,
   MaskInputFn,
   MaskInputOptions,
   nodeMetaMap,
+  PrivacySettingOption,
 } from './types';
 
 import { NodeType } from '@rrweb/types';
@@ -649,6 +651,85 @@ export function obfuscateText(text: string): string {
       })
       .join(' ') || '';
   return text;
+}
+
+const STRICT_IDENTIFIER_ATTRIBUTES = new Set([
+  'id',
+  'name',
+  'for',
+  'form',
+  'list',
+  'headers',
+]);
+const STRICT_VALUE_INPUT_TYPES = new Set(['checkbox', 'radio', 'hidden']);
+const NUMERIC_ATTRIBUTE_VALUE = /^-?\d+(\.\d+)?$/;
+
+export function obfuscateAttributeValue({
+  name,
+  value,
+  element,
+  privacySetting,
+  isRecordableAttribute,
+}: {
+  name: string;
+  value: string;
+  element: Element;
+  privacySetting: PrivacySettingOption;
+  isRecordableAttribute?: IsRecordableAttributeFn;
+}): string {
+  if (privacySetting !== 'strict') return value;
+
+  const attributeName = name.toLowerCase();
+  const tagName = element.tagName.toLowerCase();
+  const isValueAttribute =
+    attributeName === 'value' &&
+    (tagName !== 'input' ||
+      STRICT_VALUE_INPUT_TYPES.has(
+        (element as HTMLInputElement).type.toLowerCase(),
+      ));
+  if (
+    !STRICT_IDENTIFIER_ATTRIBUTES.has(attributeName) &&
+    !attributeName.startsWith('data-') &&
+    !isValueAttribute
+  ) {
+    return value;
+  }
+
+  if (
+    value === '' ||
+    value === 'true' ||
+    value === 'false' ||
+    NUMERIC_ATTRIBUTE_VALUE.test(value)
+  ) {
+    return value;
+  }
+  if (
+    attributeName === 'data-hl-record' ||
+    attributeName.startsWith('data-rr-') ||
+    element.hasAttribute('data-hl-record')
+  ) {
+    return value;
+  }
+  if (attributeName === 'name' && tagName === 'meta') {
+    return value;
+  }
+  if (attributeName === 'name' && tagName === 'slot') {
+    return value;
+  }
+  if (
+    attributeName === 'id' &&
+    element.namespaceURI === 'http://www.w3.org/2000/svg'
+  ) {
+    return value;
+  }
+
+  try {
+    if (isRecordableAttribute?.(name, value, element)) return value;
+  } catch {
+    return obfuscateText(value);
+  }
+
+  return obfuscateText(value);
 }
 
 // returns true if the tag name is an element type that should have its source blocked

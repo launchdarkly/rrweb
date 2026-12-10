@@ -6,6 +6,7 @@ import {
   isShadowRoot,
   maskInputValue,
   needMaskingText,
+  obfuscateAttributeValue,
   obfuscateText,
   serializeNodeWithId,
   shouldObfuscateTextByDefault,
@@ -87,6 +88,7 @@ export default class MutationBuffer {
   private inlineImages: observerParam['inlineImages'];
   private inlineVideos: observerParam['inlineVideos'];
   private privacySetting: observerParam['privacySetting'];
+  private isRecordableAttribute: observerParam['isRecordableAttribute'];
   private slimDOMOptions: observerParam['slimDOMOptions'];
   private dataURLOptions: observerParam['dataURLOptions'];
   private doc: observerParam['doc'];
@@ -115,6 +117,7 @@ export default class MutationBuffer {
         'inlineImages',
         'inlineVideos',
         'privacySetting',
+        'isRecordableAttribute',
         'slimDOMOptions',
         'dataURLOptions',
         'doc',
@@ -326,6 +329,7 @@ export default class MutationBuffer {
         inlineImages: this.inlineImages,
         inlineVideos: this.inlineVideos,
         privacySetting: this.privacySetting,
+        isRecordableAttribute: this.isRecordableAttribute,
         onSerialize: (currentN) => {
           if (isSerializedIframe(currentN, this.mirror)) {
             this.iframeManager.addIframe(currentN as HTMLIFrameElement);
@@ -580,11 +584,21 @@ export default class MutationBuffer {
           }
           /* End Highlight Code */
           // overwrite attribute if the mutations was triggered in same time
+          const recordedValue =
+            typeof value === 'string'
+              ? obfuscateAttributeValue({
+                  name: attributeName,
+                  value,
+                  element: target,
+                  privacySetting: this.privacySetting,
+                  isRecordableAttribute: this.isRecordableAttribute,
+                })
+              : value;
           item.attributes[attributeName] = transformAttribute(
             this.doc,
             tagNameLower,
             toLowerCase(attributeName),
-            value,
+            recordedValue,
           );
           if (attributeName === 'style') {
             const old = this.doc.createElement('span');
