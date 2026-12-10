@@ -432,6 +432,30 @@ describe('mutation', () => {
     expect(serializedMutations).toContain('"href":""');
   });
 
+  it('preserves removed URL attributes when mutation sanitization is set', async () => {
+    await setup('mutation.html', 'sanitize');
+    await page.evaluate(() => {
+      const link = document.createElement('a');
+      link.id = 'sanitize-url-removal';
+      link.setAttribute('href', '/private?query=secret');
+      document.body.append(link);
+    });
+    await waitForRAF(page);
+    events = [];
+
+    await page.evaluate(() => {
+      document.getElementById('sanitize-url-removal')?.removeAttribute('href');
+    });
+    await waitForRAF(page);
+    const mutations = events.filter(
+      (event) =>
+        event.type === EventType.IncrementalSnapshot &&
+        event.data.source === IncrementalSource.Mutation,
+    );
+
+    expect(JSON.stringify(mutations)).toContain('"href":null');
+  });
+
   it('preserves mutation URL attributes without a sanitizer', async () => {
     await setup('mutation.html');
     const { expectedUrl, serializedMutations } = await mutateHref();

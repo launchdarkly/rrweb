@@ -666,12 +666,16 @@ export function sanitizeUrlAttribute(
   value: string | null,
   sanitizeUrl?: SanitizeUrlFn,
 ): string | null {
-  if (!sanitizeUrl || !URL_ATTRIBUTES.has(name.toLowerCase())) {
+  if (
+    value === null ||
+    !sanitizeUrl ||
+    !URL_ATTRIBUTES.has(name.toLowerCase())
+  ) {
     return value;
   }
 
   try {
-    return sanitizeUrl(value ?? '');
+    return sanitizeUrl(value);
   } catch {
     return '';
   }
