@@ -476,6 +476,15 @@ describe('strict identifier attribute privacy', () => {
     ).toBe('viewport');
   });
 
+  it('preserves slot names under strict privacy', () => {
+    const doc = createDocument();
+    const slot = doc.createElement('slot');
+    slot.name = 'x';
+    doc.body.append(slot);
+
+    expect(serializeAttributes(doc, slot).name).toBe('x');
+  });
+
   it('obfuscates identifier attributes and non-input values', () => {
     const doc = createDocument();
     const element = doc.createElement('div');

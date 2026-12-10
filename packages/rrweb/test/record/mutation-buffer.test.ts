@@ -539,6 +539,17 @@ describe('MutationBuffer strict identifier attribute privacy', () => {
     );
   });
 
+  it('preserves slot name values in strict mutation records', () => {
+    const doc = document.implementation.createHTMLDocument();
+    const slot = doc.createElement('slot');
+    slot.name = 'x';
+    doc.body.append(slot);
+
+    expect(recordAttributeMutation(doc, slot, 'name', 'slot-name')).toBe(
+      'slot-name',
+    );
+  });
+
   it('preserves identifier values when privacy is default or none', () => {
     for (const privacySetting of ['default', 'none'] as const) {
       const doc = document.implementation.createHTMLDocument();
