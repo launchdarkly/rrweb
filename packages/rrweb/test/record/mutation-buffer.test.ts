@@ -528,6 +528,17 @@ describe('MutationBuffer strict identifier attribute privacy', () => {
     }
   });
 
+  it('preserves meta name values in strict mutation records', () => {
+    const doc = document.implementation.createHTMLDocument();
+    const meta = doc.createElement('meta');
+    meta.name = 'csrf-token';
+    doc.head.append(meta);
+
+    expect(recordAttributeMutation(doc, meta, 'name', 'viewport')).toBe(
+      'viewport',
+    );
+  });
+
   it('preserves identifier values when privacy is default or none', () => {
     for (const privacySetting of ['default', 'none'] as const) {
       const doc = document.implementation.createHTMLDocument();

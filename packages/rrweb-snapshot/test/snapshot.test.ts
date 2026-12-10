@@ -454,6 +454,28 @@ describe('strict identifier attribute privacy', () => {
     return (mirror.getMeta(element) as elementNode).attributes;
   };
 
+  it('preserves meta names needed by slimDOM exclusions', () => {
+    const doc = createDocument();
+    const csrfMeta = doc.createElement('meta');
+    csrfMeta.name = 'csrf-token';
+    csrfMeta.content = 'secret-csrf-content';
+    const viewportMeta = doc.createElement('meta');
+    viewportMeta.name = 'viewport';
+    doc.head.append(csrfMeta, viewportMeta);
+    const mirror = new Mirror();
+
+    const serialized = snapshot(doc, {
+      mirror,
+      privacySetting: 'strict',
+      slimDOM: 'all',
+    });
+
+    expect(JSON.stringify(serialized)).not.toContain('secret-csrf-content');
+    expect(
+      (mirror.getMeta(viewportMeta) as elementNode).attributes.name,
+    ).toBe('viewport');
+  });
+
   it('obfuscates identifier attributes and non-input values', () => {
     const doc = createDocument();
     const element = doc.createElement('div');

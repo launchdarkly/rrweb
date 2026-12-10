@@ -711,6 +711,12 @@ export function obfuscateAttributeValue({
     return value;
   }
   if (
+    attributeName === 'name' &&
+    tagName === 'meta'
+  ) {
+    return value;
+  }
+  if (
     attributeName === 'id' &&
     element.namespaceURI === 'http://www.w3.org/2000/svg'
   ) {
