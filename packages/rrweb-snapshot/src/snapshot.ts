@@ -635,13 +635,23 @@ function serializeElementNode(
   const enableStrictPrivacy = privacySetting === 'strict';
   let tagName = getValidTagName(n);
   let attributes: attributes = {};
+  let iframeSrc: string | null | undefined;
   const len = n.attributes.length;
   for (let i = 0; i < len; i++) {
     const attr = n.attributes[i];
     if (!ignoreAttribute(tagName, attr.name, attr.value)) {
+      const transformedValue = transformAttribute(
+        doc,
+        tagName,
+        toLowerCase(attr.name),
+        attr.value,
+      );
+      if (tagName === 'iframe' && attr.name.toLowerCase() === 'src') {
+        iframeSrc = transformedValue;
+      }
       attributes[attr.name] = sanitizeUrlAttribute(
         attr.name,
-        transformAttribute(doc, tagName, toLowerCase(attr.name), attr.value),
+        transformedValue,
         sanitizeUrl,
       );
     }
@@ -842,7 +852,7 @@ function serializeElementNode(
     needBlock = true;
   }
   // iframe
-  if (tagName === 'iframe' && !keepIframeSrcFn(attributes.src as string)) {
+  if (tagName === 'iframe' && !keepIframeSrcFn(iframeSrc as string)) {
     if (!(n as HTMLIFrameElement).contentDocument) {
       // we can't record it directly as we can't see into it
       // preserve the src attribute so a decision can be taken at replay time

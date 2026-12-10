@@ -15,6 +15,7 @@ import { Mirror, absolutifyURLs } from '../src/utils';
 const serializeNode = (
   node: Node,
   sanitizeUrl?: (url: string) => string,
+  keepIframeSrcFn?: (url: string) => boolean,
 ): serializedNodeWithId | null => {
   return serializeNodeWithId(node, {
     doc: document,
@@ -29,6 +30,7 @@ const serializeNode = (
     maskInputFn: undefined,
     slimDOMOptions: {},
     sanitizeUrl,
+    keepIframeSrcFn,
   });
 };
 
@@ -477,6 +479,23 @@ describe('URL attribute sanitization', () => {
     expect((serializeNode(anchor) as elementNode).attributes.href).toBe(
       anchor.href,
     );
+  });
+
+  it('checks iframe allowlists before sanitizing the recorded src', () => {
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('src', 'https://app.example.com/frame?key=secret');
+    const originalSrc = iframe.src;
+    const keepIframeSrcFn = vi.fn((url: string) => url === originalSrc);
+
+    const serialized = serializeNode(
+      iframe,
+      (url) => `sanitized:${url}`,
+      keepIframeSrcFn,
+    ) as elementNode;
+
+    expect(keepIframeSrcFn).toHaveBeenCalledWith(originalSrc);
+    expect(serialized.attributes.src).toBe(`sanitized:${originalSrc}`);
+    expect(serialized.attributes.rr_src).toBeUndefined();
   });
 });
 
