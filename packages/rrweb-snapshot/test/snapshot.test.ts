@@ -429,3 +429,44 @@ describe('jsdom snapshot', () => {
     });
   });
 });
+
+describe('title text privacy', () => {
+  const createTitleDocument = () => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.title = 'Project flag secret';
+    return { doc, title: doc.querySelector('title')! };
+  };
+
+  const serializeTitleText = (
+    doc: Document,
+    title: HTMLTitleElement,
+    privacySetting: 'strict' | 'default' | 'none',
+  ) => {
+    const mirror = new Mirror();
+    snapshot(doc, { mirror, privacySetting });
+    const serializedTitle = mirror.getMeta(title) as elementNode;
+    return (serializedTitle.childNodes?.[0] as { textContent: string })
+      .textContent;
+  };
+
+  it('obfuscates title text in strict snapshots', () => {
+    const { doc, title } = createTitleDocument();
+
+    const text = serializeTitleText(doc, title, 'strict');
+
+    expect(text).not.toBe(doc.title);
+    expect(text).toHaveLength(doc.title.length);
+  });
+
+  it('keeps title text with default privacy', () => {
+    const { doc, title } = createTitleDocument();
+
+    expect(serializeTitleText(doc, title, 'default')).toBe(doc.title);
+  });
+
+  it('keeps title text when privacy is none', () => {
+    const { doc, title } = createTitleDocument();
+
+    expect(serializeTitleText(doc, title, 'none')).toBe(doc.title);
+  });
+});

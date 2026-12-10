@@ -570,7 +570,11 @@ function serializeTextNode(
       'BODY',
       'NOSCRIPT',
     ]);
-    if (!IGNORE_TAG_NAMES.has(parentTagName) && textContent) {
+    if (
+      (!IGNORE_TAG_NAMES.has(parentTagName) ||
+        (enableStrictPrivacy && parentTagName === 'TITLE')) &&
+      textContent
+    ) {
       textContent = obfuscateText(textContent);
     }
   }

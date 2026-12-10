@@ -10,6 +10,7 @@ function createBuffer(
   doc: Document,
   mirror: Mirror,
   mutationCb: (p: unknown) => void = () => undefined,
+  privacySetting: 'strict' | 'default' | 'none' = 'default',
 ): MutationBuffer {
   const buffer = new MutationBuffer();
   const noopManager = {
@@ -35,6 +36,7 @@ function createBuffer(
     keepIframeSrcFn: () => false,
     recordCanvas: false,
     inlineImages: false,
+    privacySetting,
     slimDOMOptions: {},
     dataURLOptions: {},
     doc,
@@ -291,5 +293,44 @@ describe('MutationBuffer style diff under a strict CSP', () => {
     expect(attributes).toHaveLength(1);
     expect(attributes[0].id).toBe(mirror.getId(target));
     expect(attributes[0].attributes.style).toEqual({ display: false });
+  });
+});
+
+describe('MutationBuffer strict title privacy', () => {
+  it('obfuscates a title text node added by document.title', () => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.title = 'Initial title';
+    const title = doc.querySelector('title')!;
+    const mirror = new Mirror();
+    snapshot(doc, { mirror, privacySetting: 'strict' });
+    const emitted: unknown[] = [];
+    const buffer = createBuffer(
+      doc,
+      mirror,
+      (payload) => emitted.push(payload),
+      'strict',
+    );
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(title, { childList: true, subtree: true });
+
+    doc.title = 'Project flag secret';
+    const mutations = observer.takeRecords();
+
+    expect(
+      mutations.some(
+        (mutation) =>
+          mutation.type === 'childList' && mutation.addedNodes.length > 0,
+      ),
+    ).toBe(true);
+    buffer.processMutations(
+      mutations as unknown as Parameters<typeof buffer.processMutations>[0],
+    );
+
+    const payload = emitted[0] as {
+      adds: { node: { textContent?: string } }[];
+    };
+    const text = payload.adds[0].node.textContent;
+    expect(text).toBeDefined();
+    expect(text).not.toBe('Project flag secret');
   });
 });
