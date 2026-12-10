@@ -428,6 +428,10 @@ describe('URL attribute sanitization', () => {
       'xlink:href',
       '/icon.svg#icon',
     );
+    const object = document.createElement('object');
+    object.setAttribute('data', '/object?secret=value');
+    const cell = document.createElement('td');
+    cell.setAttribute('background', '/background.png');
     const sanitizeUrl = vi.fn((url: string) => `sanitized:${url}`);
     const cases = [
       { node: anchor, name: 'href', expected: anchor.href },
@@ -439,6 +443,16 @@ describe('URL attribute sanitization', () => {
         node: use,
         name: 'xlink:href',
         expected: new URL('/icon.svg#icon', document.baseURI).href,
+      },
+      {
+        node: object,
+        name: 'data',
+        expected: new URL('/object?secret=value', document.baseURI).href,
+      },
+      {
+        node: cell,
+        name: 'background',
+        expected: new URL('/background.png', document.baseURI).href,
       },
     ];
 

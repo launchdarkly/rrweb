@@ -659,6 +659,8 @@ const URL_ATTRIBUTES = new Set([
   'formaction',
   'poster',
   'xlink:href',
+  'data',
+  'background',
 ]);
 
 export function sanitizeUrlAttribute(
