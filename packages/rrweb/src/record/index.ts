@@ -100,6 +100,7 @@ function record<T = eventWithTime>(
     plugins,
     keepIframeSrcFn = () => false,
     privacySetting = 'default',
+    sanitizeUrl,
     ignoreCSSAttributes = new Set([]),
     styleSheetResyncInterval = 2000,
     errorHandler,
@@ -357,6 +358,7 @@ function record<T = eventWithTime>(
       inlineImages,
       inlineVideos,
       privacySetting,
+      sanitizeUrl,
       sampling,
       slimDOMOptions,
       iframeManager,
@@ -372,11 +374,19 @@ function record<T = eventWithTime>(
     if (!recordDOM) {
       return;
     }
+    let href = window.location.href;
+    if (sanitizeUrl) {
+      try {
+        href = sanitizeUrl(href);
+      } catch {
+        href = window.location.origin;
+      }
+    }
     wrappedEmit(
       {
         type: EventType.Meta,
         data: {
-          href: window.location.href,
+          href,
           width: getWindowWidth(),
           height: getWindowHeight(),
         },
@@ -407,6 +417,7 @@ function record<T = eventWithTime>(
       inlineImages,
       inlineVideos,
       privacySetting,
+      sanitizeUrl,
       onSerialize: (n) => {
         if (isSerializedIframe(n, mirror)) {
           iframeManager.addIframe(n as HTMLIFrameElement);
@@ -575,6 +586,7 @@ function record<T = eventWithTime>(
           ignoreCSSAttributes,
           styleSheetResyncInterval,
           privacySetting,
+          sanitizeUrl,
           plugins:
             plugins
               ?.filter((p) => p.observer)

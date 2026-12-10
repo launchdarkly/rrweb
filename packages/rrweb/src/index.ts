@@ -22,7 +22,7 @@ export {
 // exports style.css from replay
 import './replay/styles/style.css';
 
-export type { recordOptions, ReplayPlugin } from './types';
+export type { recordOptions, ReplayPlugin, SanitizeUrlFn } from './types';
 
 // Optional origin-isolated replay: run the Replayer inside a sandboxed iframe
 // on a separate, cross-site origin and drive it over postMessage.

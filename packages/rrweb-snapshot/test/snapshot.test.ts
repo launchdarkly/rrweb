@@ -12,7 +12,11 @@ import snapshot, {
 import { elementNode, serializedNodeWithId } from '../src/types';
 import { Mirror, absolutifyURLs } from '../src/utils';
 
-const serializeNode = (node: Node): serializedNodeWithId | null => {
+const serializeNode = (
+  node: Node,
+  sanitizeUrl?: (url: string) => string,
+  keepIframeSrcFn?: (url: string) => boolean,
+): serializedNodeWithId | null => {
   return serializeNodeWithId(node, {
     doc: document,
     mirror: new Mirror(),
@@ -25,6 +29,8 @@ const serializeNode = (node: Node): serializedNodeWithId | null => {
     maskTextFn: undefined,
     maskInputFn: undefined,
     slimDOMOptions: {},
+    sanitizeUrl,
+    keepIframeSrcFn,
   });
 };
 
@@ -403,6 +409,137 @@ describe('form', () => {
       },
     });
     expect(sel?.childNodes).toEqual([]); // shouldn't be stored in childNodes while in transit
+  });
+});
+
+describe('URL attribute sanitization', () => {
+  it('sanitizes URL attributes after transforming them', () => {
+    const anchor = document.createElement('a');
+    anchor.setAttribute('href', '/path?secret=value');
+    const image = document.createElement('img');
+    image.setAttribute('src', '/image.png');
+    const form = document.createElement('form');
+    form.setAttribute('action', '/submit');
+    const button = document.createElement('button');
+    button.setAttribute('formaction', '/submit-button');
+    const video = document.createElement('video');
+    video.setAttribute('poster', '/poster.png');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttributeNS(
+      'http://www.w3.org/1999/xlink',
+      'xlink:href',
+      '/icon.svg#icon',
+    );
+    const object = document.createElement('object');
+    object.setAttribute('data', '/object?secret=value');
+    const cell = document.createElement('td');
+    cell.setAttribute('background', '/background.png');
+    const head = document.createElement('thead');
+    head.setAttribute('background', '/head-background.png');
+    const body = document.createElement('tbody');
+    body.setAttribute('background', '/body-background.png');
+    const foot = document.createElement('tfoot');
+    foot.setAttribute('background', '/foot-background.png');
+    const row = document.createElement('tr');
+    row.setAttribute('background', '/row-background.png');
+    const sanitizeUrl = vi.fn((url: string) => `sanitized:${url}`);
+    const cases = [
+      { node: anchor, name: 'href', expected: anchor.href },
+      { node: image, name: 'src', expected: image.src },
+      { node: form, name: 'action', expected: '/submit' },
+      { node: button, name: 'formaction', expected: '/submit-button' },
+      { node: video, name: 'poster', expected: '/poster.png' },
+      {
+        node: use,
+        name: 'xlink:href',
+        expected: new URL('/icon.svg#icon', document.baseURI).href,
+      },
+      {
+        node: object,
+        name: 'data',
+        expected: new URL('/object?secret=value', document.baseURI).href,
+      },
+      {
+        node: cell,
+        name: 'background',
+        expected: new URL('/background.png', document.baseURI).href,
+      },
+      {
+        node: head,
+        name: 'background',
+        expected: '/head-background.png',
+      },
+      {
+        node: body,
+        name: 'background',
+        expected: '/body-background.png',
+      },
+      {
+        node: foot,
+        name: 'background',
+        expected: '/foot-background.png',
+      },
+      {
+        node: row,
+        name: 'background',
+        expected: '/row-background.png',
+      },
+    ];
+
+    cases.forEach(({ node, name, expected }, index) => {
+      const serialized = serializeNode(node, sanitizeUrl) as elementNode;
+      expect(serialized.attributes[name]).toBe(`sanitized:${expected}`);
+      expect(sanitizeUrl).toHaveBeenNthCalledWith(index + 1, expected);
+    });
+  });
+
+  it('preserves data and background attributes on unsupported elements', () => {
+    const div = document.createElement('div');
+    div.setAttribute('data', '/private?key=secret');
+    const span = document.createElement('span');
+    span.setAttribute('background', '/background.png?key=secret');
+    const sanitizeUrl = vi.fn((url: string) => `sanitized:${url}`);
+
+    expect(
+      (serializeNode(div, sanitizeUrl) as elementNode).attributes.data,
+    ).toBe('/private?key=secret');
+    expect(
+      (serializeNode(span, sanitizeUrl) as elementNode).attributes.background,
+    ).toBe('/background.png?key=secret');
+    expect(sanitizeUrl).not.toHaveBeenCalled();
+  });
+
+  it('uses an empty value when the sanitizer throws and preserves defaults', () => {
+    const anchor = document.createElement('a');
+    anchor.setAttribute('href', '/path?secret=value');
+
+    expect(
+      (
+        serializeNode(anchor, () => {
+          throw new Error('sanitize failed');
+        }) as elementNode
+      ).attributes.href,
+    ).toBe('');
+    expect((serializeNode(anchor) as elementNode).attributes.href).toBe(
+      anchor.href,
+    );
+  });
+
+  it('checks iframe allowlists before sanitizing the recorded src', () => {
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('src', 'https://app.example.com/frame?key=secret');
+    const originalSrc = iframe.src;
+    const keepIframeSrcFn = vi.fn((url: string) => url === originalSrc);
+
+    const serialized = serializeNode(
+      iframe,
+      (url) => `sanitized:${url}`,
+      keepIframeSrcFn,
+    ) as elementNode;
+
+    expect(keepIframeSrcFn).toHaveBeenCalledWith(originalSrc);
+    expect(serialized.attributes.src).toBe(`sanitized:${originalSrc}`);
+    expect(serialized.attributes.rr_src).toBeUndefined();
   });
 });
 

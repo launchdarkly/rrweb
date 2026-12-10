@@ -16,6 +16,7 @@ export {
   shouldObfuscateTextByDefault,
   isElementSrcBlocked,
   isNativeShadowDom,
+  sanitizeUrlAttribute,
   stringifyStylesheet,
   getInputType,
   toLowerCase,

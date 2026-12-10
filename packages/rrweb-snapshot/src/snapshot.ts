@@ -7,6 +7,7 @@ import type {
   ICanvas,
   DialogAttributes,
   PrivacySettingOption,
+  SanitizeUrlFn,
 } from './types';
 import { NodeType } from '@rrweb/types';
 import type {
@@ -34,6 +35,7 @@ import {
   absolutifyURLs,
   markCssSplits,
   isElementSrcBlocked,
+  sanitizeUrlAttribute,
 } from './snapshot-utils';
 import dom from '@rrweb/utils';
 
@@ -415,6 +417,7 @@ function serializeNode(
     /** Highlight Options Start */
     privacySetting: PrivacySettingOption;
     /** Highlight Options End */
+    sanitizeUrl?: SanitizeUrlFn;
   },
 ): serializedNode | false {
   const {
@@ -436,6 +439,7 @@ function serializeNode(
     newlyAddedElement = false,
     cssCaptured = false,
     privacySetting,
+    sanitizeUrl,
   } = options;
   // Only record root id when document object is not the base document
   const rootId = getRootId(doc, mirror);
@@ -477,6 +481,7 @@ function serializeNode(
         keepIframeSrcFn,
         newlyAddedElement,
         privacySetting,
+        sanitizeUrl,
         rootId,
       });
     case n.TEXT_NODE:
@@ -603,6 +608,7 @@ function serializeElementNode(
      */
     newlyAddedElement?: boolean;
     privacySetting: PrivacySettingOption;
+    sanitizeUrl?: SanitizeUrlFn;
     rootId: number | undefined;
   },
 ): serializedNode | false {
@@ -621,6 +627,7 @@ function serializeElementNode(
     keepIframeSrcFn,
     newlyAddedElement = false,
     privacySetting,
+    sanitizeUrl,
     rootId,
   } = options;
   let needBlock = _isBlockedElement(n, blockClass, blockSelector);
@@ -628,15 +635,25 @@ function serializeElementNode(
   const enableStrictPrivacy = privacySetting === 'strict';
   let tagName = getValidTagName(n);
   let attributes: attributes = {};
+  let iframeSrc: string | null | undefined;
   const len = n.attributes.length;
   for (let i = 0; i < len; i++) {
     const attr = n.attributes[i];
     if (!ignoreAttribute(tagName, attr.name, attr.value)) {
-      attributes[attr.name] = transformAttribute(
+      const transformedValue = transformAttribute(
         doc,
         tagName,
         toLowerCase(attr.name),
         attr.value,
+      );
+      if (tagName === 'iframe' && attr.name.toLowerCase() === 'src') {
+        iframeSrc = transformedValue;
+      }
+      attributes[attr.name] = sanitizeUrlAttribute(
+        tagName,
+        attr.name,
+        transformedValue,
+        sanitizeUrl,
       );
     }
   }
@@ -836,7 +853,7 @@ function serializeElementNode(
     needBlock = true;
   }
   // iframe
-  if (tagName === 'iframe' && !keepIframeSrcFn(attributes.src as string)) {
+  if (tagName === 'iframe' && !keepIframeSrcFn(iframeSrc as string)) {
     if (!(n as HTMLIFrameElement).contentDocument) {
       // we can't record it directly as we can't see into it
       // preserve the src attribute so a decision can be taken at replay time
@@ -1062,6 +1079,7 @@ export function serializeNodeWithId(
     ) => unknown;
     iframeLoadTimeout?: number;
     privacySetting: PrivacySettingOption;
+    sanitizeUrl?: SanitizeUrlFn;
     onStylesheetLoad?: (
       linkNode: HTMLLinkElement,
       node: serializedElementNodeWithId,
@@ -1096,6 +1114,7 @@ export function serializeNodeWithId(
     newlyAddedElement = false,
     cssCaptured = false,
     privacySetting,
+    sanitizeUrl,
   } = options;
   let { needsMask } = options;
   let { preserveWhiteSpace = true } = options;
@@ -1130,6 +1149,7 @@ export function serializeNodeWithId(
     newlyAddedElement,
     cssCaptured,
     privacySetting,
+    sanitizeUrl,
   });
   if (!_serializedNode) {
     // TODO: dev only
@@ -1231,6 +1251,7 @@ export function serializeNodeWithId(
       keepIframeSrcFn,
       cssCaptured: false,
       privacySetting: overwrittenPrivacySetting,
+      sanitizeUrl,
     };
 
     if (
@@ -1309,6 +1330,7 @@ export function serializeNodeWithId(
             stylesheetLoadTimeout,
             keepIframeSrcFn,
             privacySetting,
+            sanitizeUrl,
           });
 
           if (serializedIframeNode) {
@@ -1363,6 +1385,7 @@ export function serializeNodeWithId(
             stylesheetLoadTimeout,
             keepIframeSrcFn,
             privacySetting,
+            sanitizeUrl,
           });
 
           if (serializedLinkNode) {
@@ -1411,6 +1434,7 @@ function snapshot(
     stylesheetLoadTimeout?: number;
     keepIframeSrcFn?: KeepIframeSrcFn;
     privacySetting: PrivacySettingOption;
+    sanitizeUrl?: SanitizeUrlFn;
   },
 ): serializedNodeWithId | null {
   const {
@@ -1436,6 +1460,7 @@ function snapshot(
     stylesheetLoadTimeout,
     keepIframeSrcFn = () => false,
     privacySetting = 'default',
+    sanitizeUrl,
   } = options || {};
   const maskInputOptions: MaskInputOptions =
     maskAllInputs === true
@@ -1490,6 +1515,7 @@ function snapshot(
     keepIframeSrcFn,
     newlyAddedElement: false,
     privacySetting,
+    sanitizeUrl,
   });
 }
 

@@ -71,6 +71,7 @@ export type MaskTextFn = (text: string, element: HTMLElement | null) => string;
 export type MaskInputFn = (text: string, element: HTMLElement) => string;
 
 export type KeepIframeSrcFn = (src: string) => boolean;
+export type SanitizeUrlFn = (url: string) => string;
 
 export type BuildCache = {
   stylesWithHoverClass: Map<string, string>;
