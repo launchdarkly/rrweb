@@ -123,6 +123,54 @@ describe('record', function (this: ISuite) {
     ).toEqual(1);
   });
 
+  it('sanitizes the Meta href when configured', async () => {
+    await ctx.page.evaluate(() => {
+      const { record } = (window as unknown as IWindow).rrweb;
+      record({
+        emit: (window as unknown as IWindow).emit,
+        sanitizeUrl: (url: string) => `sanitized:${url}`,
+      });
+    });
+    await waitForRAF(ctx.page);
+
+    const expectedHref = await ctx.page.evaluate(
+      () => `sanitized:${window.location.href}`,
+    );
+    const metaEvent = ctx.events.find((event) => event.type === EventType.Meta);
+    expect(metaEvent).toMatchObject({ data: { href: expectedHref } });
+  });
+
+  it('uses the page origin when Meta URL sanitization throws', async () => {
+    await ctx.page.evaluate(() => {
+      const { record } = (window as unknown as IWindow).rrweb;
+      record({
+        emit: (window as unknown as IWindow).emit,
+        sanitizeUrl: () => {
+          throw new Error('sanitize failed');
+        },
+      });
+    });
+    await waitForRAF(ctx.page);
+
+    const pageOrigin = await ctx.page.evaluate(() => window.location.origin);
+    const metaEvent = ctx.events.find((event) => event.type === EventType.Meta);
+    expect(metaEvent).toMatchObject({ data: { href: pageOrigin } });
+  });
+
+  it('preserves the Meta href when no sanitizer is configured', async () => {
+    await ctx.page.evaluate(() => {
+      const { record } = (window as unknown as IWindow).rrweb;
+      record({
+        emit: (window as unknown as IWindow).emit,
+      });
+    });
+    await waitForRAF(ctx.page);
+
+    const pageHref = await ctx.page.evaluate(() => window.location.href);
+    const metaEvent = ctx.events.find((event) => event.type === EventType.Meta);
+    expect(metaEvent).toMatchObject({ data: { href: pageHref } });
+  });
+
   it('can checkout full snapshot by count', async () => {
     await ctx.page.evaluate(() => {
       const { record } = (window as unknown as IWindow).rrweb;

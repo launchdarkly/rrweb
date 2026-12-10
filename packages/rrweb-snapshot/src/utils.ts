@@ -15,6 +15,7 @@ import type {
   MaskInputFn,
   MaskInputOptions,
   nodeMetaMap,
+  SanitizeUrlFn,
 } from './types';
 
 import { NodeType } from '@rrweb/types';
@@ -649,6 +650,31 @@ export function obfuscateText(text: string): string {
       })
       .join(' ') || '';
   return text;
+}
+
+const URL_ATTRIBUTES = new Set([
+  'href',
+  'src',
+  'action',
+  'formaction',
+  'poster',
+  'xlink:href',
+]);
+
+export function sanitizeUrlAttribute(
+  name: string,
+  value: string | null,
+  sanitizeUrl?: SanitizeUrlFn,
+): string | null {
+  if (!sanitizeUrl || !URL_ATTRIBUTES.has(name.toLowerCase())) {
+    return value;
+  }
+
+  try {
+    return sanitizeUrl(value ?? '');
+  } catch {
+    return '';
+  }
 }
 
 // returns true if the tag name is an element type that should have its source blocked

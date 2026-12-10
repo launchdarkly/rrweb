@@ -14,7 +14,12 @@ import {
   startServer,
   waitForRAF,
 } from '../utils';
-import { EventType, eventWithTime, listenerHandler } from '@rrweb/types';
+import {
+  EventType,
+  eventWithTime,
+  IncrementalSource,
+  listenerHandler,
+} from '@rrweb/types';
 import { recordOptions } from '../../src/types';
 
 interface IWindow extends Window {
@@ -54,7 +59,7 @@ describe('mutation', () => {
     await browser.close();
   });
 
-  const setup = async (htmlfile) => {
+  const setup = async (htmlfile, sanitizerMode?: 'sanitize' | 'throw') => {
     page = await browser.newPage();
     page.on('console', (msg) => {
       console.log(msg.text());
@@ -76,19 +81,52 @@ describe('mutation', () => {
 
     page.on('console', (msg) => console.log('PAGE LOG:', msg.text()));
 
-    await page.evaluate(() => {
+    await page.evaluate((mode) => {
       const { record } = (window as unknown as IWindow).rrweb;
-      record({
+      const options: recordOptions<eventWithTime> = {
         emit: (window as unknown as IWindow).emit,
         // The fork defaults to highlight-block; these upstream fixtures use rr-block.
         blockClass: 'rr-block',
         slimDOMOptions: {
           comment: true,
         },
-      });
-    });
+      };
+      if (mode === 'sanitize') {
+        options.sanitizeUrl = (url: string) => `sanitized:${url}`;
+      } else if (mode === 'throw') {
+        options.sanitizeUrl = () => {
+          throw new Error('sanitize failed');
+        };
+      }
+      record(options);
+    }, sanitizerMode);
 
     await waitForRAF(page);
+  };
+
+  const mutateHref = async () => {
+    await page.evaluate(() => {
+      const link = document.createElement('a');
+      link.id = 'sanitize-url-mutation';
+      document.body.append(link);
+    });
+    await waitForRAF(page);
+    events = [];
+
+    const expectedUrl = await page.evaluate(() => {
+      const link = document.getElementById(
+        'sanitize-url-mutation',
+      ) as HTMLAnchorElement;
+      link.setAttribute('href', '/private?query=secret');
+      return link.href;
+    });
+    await waitForRAF(page);
+    const mutations = events.filter(
+      (event) =>
+        event.type === EventType.IncrementalSnapshot &&
+        event.data.source === IncrementalSource.Mutation,
+    );
+    return { expectedUrl, serializedMutations: JSON.stringify(mutations) };
   };
 
   it('add elements all at once', async () => {
@@ -378,5 +416,27 @@ describe('mutation', () => {
       [EventType.IncrementalSnapshot, EventType.FullSnapshot].includes(e.type),
     );
     await assertSnapshot(mutations, true);
+  });
+
+  it('sanitizes URL attributes in mutations', async () => {
+    await setup('mutation.html', 'sanitize');
+    const { expectedUrl, serializedMutations } = await mutateHref();
+
+    expect(serializedMutations).toContain(`sanitized:${expectedUrl}`);
+  });
+
+  it('uses an empty URL attribute when mutation sanitization throws', async () => {
+    await setup('mutation.html', 'throw');
+    const { serializedMutations } = await mutateHref();
+
+    expect(serializedMutations).toContain('"href":""');
+  });
+
+  it('preserves mutation URL attributes without a sanitizer', async () => {
+    await setup('mutation.html');
+    const { expectedUrl, serializedMutations } = await mutateHref();
+
+    expect(serializedMutations).toContain(expectedUrl);
+    expect(serializedMutations).not.toContain(`sanitized:${expectedUrl}`);
   });
 });

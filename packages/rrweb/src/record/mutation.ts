@@ -7,6 +7,7 @@ import {
   maskInputValue,
   needMaskingText,
   obfuscateText,
+  sanitizeUrlAttribute,
   serializeNodeWithId,
   shouldObfuscateTextByDefault,
   toLowerCase,
@@ -87,6 +88,7 @@ export default class MutationBuffer {
   private inlineImages: observerParam['inlineImages'];
   private inlineVideos: observerParam['inlineVideos'];
   private privacySetting: observerParam['privacySetting'];
+  private sanitizeUrl: observerParam['sanitizeUrl'];
   private slimDOMOptions: observerParam['slimDOMOptions'];
   private dataURLOptions: observerParam['dataURLOptions'];
   private doc: observerParam['doc'];
@@ -115,6 +117,7 @@ export default class MutationBuffer {
         'inlineImages',
         'inlineVideos',
         'privacySetting',
+        'sanitizeUrl',
         'slimDOMOptions',
         'dataURLOptions',
         'doc',
@@ -326,6 +329,7 @@ export default class MutationBuffer {
         inlineImages: this.inlineImages,
         inlineVideos: this.inlineVideos,
         privacySetting: this.privacySetting,
+        sanitizeUrl: this.sanitizeUrl,
         onSerialize: (currentN) => {
           if (isSerializedIframe(currentN, this.mirror)) {
             this.iframeManager.addIframe(currentN as HTMLIFrameElement);
@@ -580,11 +584,22 @@ export default class MutationBuffer {
           }
           /* End Highlight Code */
           // overwrite attribute if the mutations was triggered in same time
-          item.attributes[attributeName] = transformAttribute(
+          const urlAttributeName =
+            attributeName === 'rr_src' ? 'src' : attributeName;
+          const transformedValue = transformAttribute(
             this.doc,
             tagNameLower,
-            toLowerCase(attributeName),
+            toLowerCase(
+              attributeName === 'rr_src' && this.sanitizeUrl
+                ? urlAttributeName
+                : attributeName,
+            ),
             value,
+          );
+          item.attributes[attributeName] = sanitizeUrlAttribute(
+            urlAttributeName,
+            transformedValue,
+            this.sanitizeUrl,
           );
           if (attributeName === 'style') {
             const old = this.doc.createElement('span');

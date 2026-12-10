@@ -12,7 +12,10 @@ import snapshot, {
 import { elementNode, serializedNodeWithId } from '../src/types';
 import { Mirror, absolutifyURLs } from '../src/utils';
 
-const serializeNode = (node: Node): serializedNodeWithId | null => {
+const serializeNode = (
+  node: Node,
+  sanitizeUrl?: (url: string) => string,
+): serializedNodeWithId | null => {
   return serializeNodeWithId(node, {
     doc: document,
     mirror: new Mirror(),
@@ -25,6 +28,7 @@ const serializeNode = (node: Node): serializedNodeWithId | null => {
     maskTextFn: undefined,
     maskInputFn: undefined,
     slimDOMOptions: {},
+    sanitizeUrl,
   });
 };
 
@@ -403,6 +407,62 @@ describe('form', () => {
       },
     });
     expect(sel?.childNodes).toEqual([]); // shouldn't be stored in childNodes while in transit
+  });
+});
+
+describe('URL attribute sanitization', () => {
+  it('sanitizes URL attributes after transforming them', () => {
+    const anchor = document.createElement('a');
+    anchor.setAttribute('href', '/path?secret=value');
+    const image = document.createElement('img');
+    image.setAttribute('src', '/image.png');
+    const form = document.createElement('form');
+    form.setAttribute('action', '/submit');
+    const button = document.createElement('button');
+    button.setAttribute('formaction', '/submit-button');
+    const video = document.createElement('video');
+    video.setAttribute('poster', '/poster.png');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttributeNS(
+      'http://www.w3.org/1999/xlink',
+      'xlink:href',
+      '/icon.svg#icon',
+    );
+    const sanitizeUrl = vi.fn((url: string) => `sanitized:${url}`);
+    const cases = [
+      { node: anchor, name: 'href', expected: anchor.href },
+      { node: image, name: 'src', expected: image.src },
+      { node: form, name: 'action', expected: '/submit' },
+      { node: button, name: 'formaction', expected: '/submit-button' },
+      { node: video, name: 'poster', expected: '/poster.png' },
+      {
+        node: use,
+        name: 'xlink:href',
+        expected: new URL('/icon.svg#icon', document.baseURI).href,
+      },
+    ];
+
+    cases.forEach(({ node, name, expected }, index) => {
+      const serialized = serializeNode(node, sanitizeUrl) as elementNode;
+      expect(serialized.attributes[name]).toBe(`sanitized:${expected}`);
+      expect(sanitizeUrl).toHaveBeenNthCalledWith(index + 1, expected);
+    });
+  });
+
+  it('uses an empty value when the sanitizer throws and preserves defaults', () => {
+    const anchor = document.createElement('a');
+    anchor.setAttribute('href', '/path?secret=value');
+
+    expect(
+      (
+        serializeNode(anchor, () => {
+          throw new Error('sanitize failed');
+        }) as elementNode
+      ).attributes.href,
+    ).toBe('');
+    expect((serializeNode(anchor) as elementNode).attributes.href).toBe(
+      anchor.href,
+    );
   });
 });
 
