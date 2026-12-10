@@ -47,6 +47,28 @@ function recordInputEvents(privacySetting: 'strict' | 'none') {
     .map((data) => data as InputEventData);
 }
 
+async function recordHiddenInputEvents(privacySetting: 'strict' | 'none') {
+  document.body.innerHTML = '<input id="hidden" type="hidden" />';
+
+  const events: eventWithTime[] = [];
+  const stopRecording = record({
+    emit: (event) => events.push(event),
+    maskAllInputs: privacySetting === 'strict',
+    privacySetting,
+  });
+
+  document.querySelector<HTMLInputElement>('#hidden')!.value =
+    'hidden-project-key';
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  stopRecording?.();
+
+  return events
+    .filter((event) => event.type === EventType.IncrementalSnapshot)
+    .map((event) => event.data)
+    .filter((data) => data.source === IncrementalSource.Input)
+    .map((data) => data as InputEventData);
+}
+
 describe('input observer privacy', () => {
   it('obfuscates checkbox and radio values in strict mode', () => {
     const inputEvents = recordInputEvents('strict');
@@ -83,5 +105,23 @@ describe('input observer privacy', () => {
         (event) => event.text.length === 'radio-sibling-key'.length,
       ),
     ).toMatchObject({ text: 'radio-sibling-key', isChecked: false });
+  });
+
+  it('obfuscates hidden input values in strict mode', async () => {
+    const inputEvents = await recordHiddenInputEvents('strict');
+    expect(inputEvents).toHaveLength(1);
+    expect(inputEvents[0]).toMatchObject({
+      isChecked: false,
+    });
+    expect(inputEvents[0]?.text).not.toBe('hidden-project-key');
+  });
+
+  it('keeps hidden input values in none mode', async () => {
+    const inputEvents = await recordHiddenInputEvents('none');
+    expect(inputEvents).toHaveLength(1);
+    expect(inputEvents[0]).toMatchObject({
+      text: 'hidden-project-key',
+      isChecked: false,
+    });
   });
 });

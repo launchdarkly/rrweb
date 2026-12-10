@@ -444,8 +444,11 @@ function initInputObserver({
     const type: Lowercase<string> = getInputType(target) || '';
     const overwriteRecord = target.getAttribute('data-hl-record');
 
-    if (type === 'radio' || type === 'checkbox') {
+    const isChoiceInput = type === 'radio' || type === 'checkbox';
+    if (isChoiceInput) {
       isChecked = (target as HTMLInputElement).checked;
+    }
+    if (isChoiceInput || type === 'hidden') {
       dedupText = text;
       text = obfuscateAttributeValue({
         name: 'value',
