@@ -661,7 +661,16 @@ const URL_ATTRIBUTES = new Set([
   'xlink:href',
 ]);
 
-const BACKGROUND_ATTRIBUTE_TAGS = new Set(['body', 'table', 'td', 'th']);
+const BACKGROUND_ATTRIBUTE_TAGS = new Set([
+  'body',
+  'table',
+  'thead',
+  'tbody',
+  'tfoot',
+  'tr',
+  'td',
+  'th',
+]);
 
 export function sanitizeUrlAttribute(
   tagName: string,

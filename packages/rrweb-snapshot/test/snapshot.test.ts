@@ -434,6 +434,14 @@ describe('URL attribute sanitization', () => {
     object.setAttribute('data', '/object?secret=value');
     const cell = document.createElement('td');
     cell.setAttribute('background', '/background.png');
+    const head = document.createElement('thead');
+    head.setAttribute('background', '/head-background.png');
+    const body = document.createElement('tbody');
+    body.setAttribute('background', '/body-background.png');
+    const foot = document.createElement('tfoot');
+    foot.setAttribute('background', '/foot-background.png');
+    const row = document.createElement('tr');
+    row.setAttribute('background', '/row-background.png');
     const sanitizeUrl = vi.fn((url: string) => `sanitized:${url}`);
     const cases = [
       { node: anchor, name: 'href', expected: anchor.href },
@@ -455,6 +463,26 @@ describe('URL attribute sanitization', () => {
         node: cell,
         name: 'background',
         expected: new URL('/background.png', document.baseURI).href,
+      },
+      {
+        node: head,
+        name: 'background',
+        expected: '/head-background.png',
+      },
+      {
+        node: body,
+        name: 'background',
+        expected: '/body-background.png',
+      },
+      {
+        node: foot,
+        name: 'background',
+        expected: '/foot-background.png',
+      },
+      {
+        node: row,
+        name: 'background',
+        expected: '/row-background.png',
       },
     ];
 
