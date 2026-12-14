@@ -1,6 +1,6 @@
 import { resolve } from 'path';
 import { existsSync } from 'fs';
-import { defineConfig, Plugin } from 'vitest/config';
+import { defineConfig, mergeConfig, Plugin } from 'vitest/config';
 
 const packagesDir = resolve(__dirname, 'packages');
 const pluginsDir = resolve(__dirname, 'packages/plugins');
@@ -52,7 +52,7 @@ function rrwebResolvePlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export const configShared = defineConfig({
   plugins: [rrwebResolvePlugin()],
   test: {
     /**
@@ -72,3 +72,12 @@ export default defineConfig({
     pool: 'forks',
   },
 });
+
+export default mergeConfig(
+  configShared,
+  defineConfig({
+    test: {
+      projects: ['packages/**/vitest.config.ts'],
+    },
+  }),
+);
