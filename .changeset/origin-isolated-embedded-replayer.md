@@ -1,5 +1,7 @@
 ---
 "rrweb": minor
+"@rrweb/record": minor
+"@rrweb/replay": minor
 ---
 
 Add optional origin-isolated embedded replay. New `EmbeddedReplayerHost` /

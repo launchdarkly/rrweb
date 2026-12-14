@@ -26,6 +26,8 @@
     "package.json"
   ],
   "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest watch",
     "dev": "vite build --watch",
     "build": "tsc -noEmit && vite build",
     "check-types": "tsc -noEmit",
@@ -33,7 +35,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rrweb-io/rrweb.git"
+    "url": "git+https://github.com/rrweb-io/rrweb.git",
+    "directory": "packages/plugins/rrweb-plugin-canvas-webrtc-record"
   },
   "keywords": [
     "devtools",
@@ -50,8 +53,9 @@
   "devDependencies": {
     "@highlight-run/rrweb": "workspace:*",
     "typescript": "^5.4.5",
-    "vite": "^6.4.2",
-    "vite-plugin-dts": "^3.9.1"
+    "vite": "^8.3.6",
+    "vite-plugin-dts": "^3.9.1",
+    "vitest": "^1.4.0"
   },
   "peerDependencies": {
     "@highlight-run/rrweb": "workspace:*"
