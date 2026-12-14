@@ -1,6 +1,6 @@
 /// <reference types="vitest" />
 import { configDefaults, defineProject, mergeConfig } from 'vitest/config';
-import configShared from '../../vitest.config';
+import { configShared } from '../../vitest.config';
 import { resolve } from 'path';
 
 export default mergeConfig(
