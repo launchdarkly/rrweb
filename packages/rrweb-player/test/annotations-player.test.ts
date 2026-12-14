@@ -78,6 +78,17 @@ afterEach(() => {
 });
 
 describe('player annotations', () => {
+  it('forwards controller progress events through the public player API', async () => {
+    const player = await mount();
+    const onProgress = vi.fn();
+    player.addEventListener('ui-update-progress', onProgress);
+
+    player.goto(3000, false);
+    await tick();
+
+    expect(onProgress).toHaveBeenCalledWith({ payload: 0.3 });
+  });
+
   it('keeps scrollable timeline marker panels outside the seek button and prevents timeline marker panel clicks from seeking', async () => {
     const player = await mount();
     player.goto(3000, false);
@@ -402,16 +413,26 @@ describe('player annotations', () => {
       const player = await mount({ showCaptions });
       player.goto(2100, false);
       await tick();
-      const updates = vi.spyOn(player.$$, 'update');
       const lookups = vi.spyOn(annotations, 'getActiveCaption');
       player.play();
-      lookups.mockClear();
-      await vi.advanceTimersByTimeAsync(1000);
       await tick();
-      expect(updates).not.toHaveBeenCalled();
-      expect(lookups).not.toHaveBeenCalled();
-      updates.mockRestore();
-      lookups.mockRestore();
+      const updates = vi.fn();
+      const observer = new MutationObserver(updates);
+      observer.observe(target.querySelector('[role="status"]')!, {
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+      lookups.mockClear();
+      try {
+        await vi.advanceTimersByTimeAsync(1000);
+        await tick();
+        expect(updates).not.toHaveBeenCalled();
+        expect(lookups).not.toHaveBeenCalled();
+      } finally {
+        observer.disconnect();
+        lookups.mockRestore();
+      }
     },
   );
 

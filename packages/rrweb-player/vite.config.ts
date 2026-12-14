@@ -68,6 +68,8 @@ function viteSvelteDts(): Plugin {
 
 const sveltePlugins = svelte({
   preprocess: [sveltePreprocess({ typescript: true })],
+  // Keep the Svelte 4 class component API that rrweb-player exposes.
+  compilerOptions: { compatibility: { componentApi: 4 } },
 }) as Plugin[];
 const baseConfig = config(
   path.resolve(__dirname, 'src/main.ts'),

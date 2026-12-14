@@ -31,6 +31,11 @@
 
   let replayer: Replayer;
   let captionText: string | undefined;
+  const controllerListeners = new Map<string, Array<(detail: unknown) => unknown>>();
+
+  function forwardControllerEvent(event: CustomEvent) {
+    controllerListeners.get(event.type)?.forEach((handler) => handler(event.detail));
+  }
 
   export const getMirror = () => replayer.getMirror();
 
@@ -91,7 +96,9 @@
       case 'ui-update-current-time':
       case 'ui-update-progress':
       case 'ui-update-player-state':
-        controller.$on(event, ({ detail }) => handler(detail));
+        if (!controllerListeners.has(event)) controllerListeners.set(event, []);
+        controllerListeners.get(event)?.push(handler);
+        break;
       default:
         break;
     }
@@ -278,6 +285,9 @@
       {timelineMarkerColor}
       {inactiveColor}
       on:fullscreen={() => toggleFullscreen()}
+      on:ui-update-current-time={forwardControllerEvent}
+      on:ui-update-progress={forwardControllerEvent}
+      on:ui-update-player-state={forwardControllerEvent}
     />
   {/if}
 </div>
