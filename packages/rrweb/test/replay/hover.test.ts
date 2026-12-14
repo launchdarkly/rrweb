@@ -24,7 +24,7 @@ describe('replayer', function () {
   let page: ISuite['page'];
 
   beforeAll(async () => {
-    browser = await launchPuppeteer({ devtools: true });
+    browser = await launchPuppeteer();
 
     const bundlePath = path.resolve(__dirname, '../../dist/rrweb.umd.cjs');
     const stylePath = path.resolve(
@@ -56,7 +56,6 @@ describe('replayer', function () {
   });
 
   describe('hover', () => {
-    // screenshot timing around a paused replay is flaky in CI; retry flakes
     it('should trigger hover on mouseDown', { retry: 2 }, async () => {
       await page.evaluate(`
       const { Replayer } = rrweb;
@@ -64,11 +63,29 @@ describe('replayer', function () {
       replayer.pause(110); // mouseDown event is at 100
     `);
 
-      await waitForRAF(page);
+      // A fixed number of animation frames can capture either side of the
+      // paused replay update, especially on a loaded CI runner.
+      await page.waitForFunction(
+        () => {
+          const iframe = document.querySelector('iframe');
+          const target = iframe?.contentDocument?.querySelector('div');
+          return (
+            iframe?.getAttribute('width') === '1600' &&
+            iframe.getAttribute('height') === '900' &&
+            target?.classList.contains(':hover') &&
+            getComputedStyle(target).backgroundColor === 'rgb(255, 215, 0)'
+          );
+        },
+        { polling: 'raf', timeout: 5_000 },
+      );
+      // Let the state observed above reach the screen before capturing it.
       await waitForRAF(page);
 
       const image = await page.screenshot();
       expect(image).toMatchImageSnapshot({
+        // Keep retries on the same baseline when Vitest changes test names.
+        customSnapshotIdentifier:
+          'hover-test-ts-replayer-hover-should-trigger-hover-on-mouse-down-1-snap',
         failureThreshold: 40,
       });
     });

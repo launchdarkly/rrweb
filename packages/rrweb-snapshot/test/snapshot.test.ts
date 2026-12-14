@@ -2,10 +2,11 @@
  * @vitest-environment jsdom
  */
 import { JSDOM } from 'jsdom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import snapshot, {
   _isBlockedElement,
+  ignoreAttribute,
   serializeNodeWithId,
 } from '../src/snapshot';
 import { elementNode, serializedNodeWithId } from '../src/types';
@@ -52,6 +53,12 @@ describe('absolute url to stylesheet', () => {
     expect(absolutifyURLs('url("../a.jpg#c/d")', href + '#e/f')).toEqual(
       `url("http://localhost/a.jpg#c/d")`,
     );
+  });
+
+  it('leaves fragment-only references alone', () => {
+    expect(absolutifyURLs('url(#filter)', href)).toEqual(`url(#filter)`);
+    expect(absolutifyURLs(`url('#filter')`, href)).toEqual(`url('#filter')`);
+    expect(absolutifyURLs('url("#filter")', href)).toEqual(`url("#filter")`);
   });
 
   it('can handle absolute path', () => {
@@ -131,11 +138,30 @@ describe('absolute url to stylesheet', () => {
   it('can handle empty path', () => {
     expect(absolutifyURLs(`url('')`, href)).toEqual(`url('')`);
   });
+
+  it('can handle blob url', () => {
+    expect(
+      absolutifyURLs(
+        'url(blob:http://localhost/0d2e6c0c-5b1f-4a39-9d3f-2b5a1b8b7c11)',
+        href,
+      ),
+    ).toEqual(
+      'url(blob:http://localhost/0d2e6c0c-5b1f-4a39-9d3f-2b5a1b8b7c11)',
+    );
+    expect(
+      absolutifyURLs(
+        'background-image: url("blob:http://localhost/0d2e6c0c-5b1f-4a39-9d3f-2b5a1b8b7c11");',
+        href,
+      ),
+    ).toEqual(
+      'background-image: url("blob:http://localhost/0d2e6c0c-5b1f-4a39-9d3f-2b5a1b8b7c11");',
+    );
+  });
 });
 
 describe('isBlockedElement()', () => {
   const subject = (html: string, opt: any = {}) =>
-    _isBlockedElement(render(html), 'highlight-block', opt.blockSelector);
+    _isBlockedElement(render(html), 'rr-block', opt.blockSelector);
 
   const render = (html: string): HTMLElement =>
     JSDOM.fragment(html).querySelector('div')!;
@@ -145,19 +171,161 @@ describe('isBlockedElement()', () => {
   });
 
   it('blocks prohibited className', () => {
-    expect(subject('<div class="foo highlight-block bar" />')).toEqual(true);
+    expect(subject('<div class="foo rr-block bar" />')).toEqual(true);
   });
 
   it('does not block random data selector', () => {
-    expect(subject('<div data-highlight-block />')).toEqual(false);
+    expect(subject('<div data-rr-block />')).toEqual(false);
   });
 
   it('blocks blocked selector', () => {
     expect(
-      subject('<div data-highlight-block />', {
-        blockSelector: '[data-highlight-block]',
-      }),
+      subject('<div data-rr-block />', { blockSelector: '[data-rr-block]' }),
     ).toEqual(true);
+  });
+});
+
+describe('inline images', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const createImage = (loaded: boolean) => {
+    const doc = document.implementation.createHTMLDocument();
+    const image = doc.createElement('img');
+    image.src = 'https://example.com/image.png';
+    const setLoaded = (complete: boolean) =>
+      Object.defineProperties(image, {
+        complete: { configurable: true, value: complete },
+        naturalWidth: { configurable: true, value: complete ? 16 : 0 },
+        naturalHeight: { configurable: true, value: complete ? 9 : 0 },
+      });
+    setLoaded(loaded);
+    doc.body.append(image);
+
+    const drawImage = vi.fn();
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+    const toDataURL = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockReturnValue('data:image/png;base64,image');
+
+    return {
+      image,
+      setLoaded,
+      drawImage,
+      getContext,
+      toDataURL,
+      createElement: vi.spyOn(doc, 'createElement'),
+      addEventListener: vi.spyOn(image, 'addEventListener'),
+    };
+  };
+
+  const serializeImage = async (
+    image: HTMLImageElement,
+    blockSelector: string | null = null,
+  ) => {
+    const { default: snapshot } = await import('../src/snapshot');
+    const mirror = new Mirror();
+    snapshot(image.ownerDocument, {
+      mirror,
+      inlineImages: true,
+      blockSelector,
+      // The LaunchDarkly fork defaults to `highlight-block`; this test
+      // explicitly configures the upstream class it exercises.
+      blockClass: 'rr-block',
+    });
+    return mirror.getMeta(image) as elementNode;
+  };
+
+  it.each([
+    { blocking: 'blockClass', loaded: true },
+    { blocking: 'blockClass', loaded: false },
+    { blocking: 'blockSelector', loaded: true },
+    { blocking: 'blockSelector', loaded: false },
+  ])(
+    'does not inline an image blocked by $blocking (loaded: $loaded)',
+    async ({ blocking, loaded }) => {
+      const {
+        image,
+        setLoaded,
+        createElement,
+        getContext,
+        drawImage,
+        toDataURL,
+        addEventListener,
+      } = createImage(loaded);
+      if (blocking === 'blockClass') image.className = 'rr-block';
+      else image.setAttribute('data-rr-block', '');
+
+      const serializedImage = await serializeImage(
+        image,
+        blocking === 'blockSelector' ? '[data-rr-block]' : null,
+      );
+      setLoaded(true);
+      image.dispatchEvent(new Event('load'));
+
+      expect(serializedImage.attributes).toEqual({
+        class: blocking === 'blockClass' ? 'rr-block' : undefined,
+        rr_width: '0px',
+        rr_height: '0px',
+      });
+      expect(createElement).not.toHaveBeenCalledWith('canvas');
+      expect(getContext).not.toHaveBeenCalled();
+      expect(drawImage).not.toHaveBeenCalled();
+      expect(toDataURL).not.toHaveBeenCalled();
+      expect(addEventListener).not.toHaveBeenCalledWith(
+        'load',
+        expect.any(Function),
+      );
+    },
+  );
+
+  it.each([true, false])(
+    'inlines an unblocked image (loaded: %s)',
+    async (loaded) => {
+      const { image, setLoaded, drawImage, toDataURL, addEventListener } =
+        createImage(loaded);
+      const serializedImage = await serializeImage(image);
+      if (!loaded) {
+        expect(drawImage).not.toHaveBeenCalled();
+        expect(addEventListener).toHaveBeenCalledWith(
+          'load',
+          expect.any(Function),
+        );
+        setLoaded(true);
+        image.dispatchEvent(new Event('load'));
+      }
+
+      expect(drawImage).toHaveBeenCalledTimes(1);
+      expect(drawImage).toHaveBeenCalledWith(image, 0, 0);
+      expect(toDataURL).toHaveBeenCalledTimes(1);
+      expect(serializedImage.attributes.rr_dataURL).toBe(
+        'data:image/png;base64,image',
+      );
+    },
+  );
+});
+
+describe('ignoreAttribute()', () => {
+  it('ignores autoplay on lowercase media tag names', () => {
+    expect(ignoreAttribute('video', 'autoplay', '')).toEqual(true);
+    expect(ignoreAttribute('audio', 'autoplay', '')).toEqual(true);
+  });
+
+  it('ignores autoplay regardless of attribute-name case', () => {
+    expect(ignoreAttribute('video', 'AUTOPLAY', '')).toEqual(true);
+    expect(ignoreAttribute('audio', 'AutoPlay', '')).toEqual(true);
+  });
+
+  it('does not ignore other attributes or other elements', () => {
+    expect(ignoreAttribute('video', 'src', '')).toEqual(false);
+    expect(ignoreAttribute('div', 'autoplay', '')).toEqual(false);
   });
 });
 

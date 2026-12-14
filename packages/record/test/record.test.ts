@@ -47,6 +47,14 @@ describe('record', () => {
     }
   });
 
+  it('does not bundle replay-only rrdom node classes', () => {
+    requireBuiltRecordBundle();
+
+    for (const file of emittedJavaScriptFiles()) {
+      expect(readFileSync(file, 'utf-8')).not.toContain('RRDomException');
+    }
+  });
+
   it.skip('keeps the ESM record bundle at least 200 KiB below the baseline size', () => {
     requireBuiltRecordBundle();
 
