@@ -78,6 +78,17 @@ afterEach(() => {
 });
 
 describe('player annotations', () => {
+  it('forwards controller progress events through the public player API', async () => {
+    const player = await mount();
+    const onProgress = vi.fn();
+    player.addEventListener('ui-update-progress', onProgress);
+
+    player.goto(3000, false);
+    await tick();
+
+    expect(onProgress).toHaveBeenCalledWith({ payload: 0.3 });
+  });
+
   it('keeps scrollable timeline marker panels outside the seek button and prevents timeline marker panel clicks from seeking', async () => {
     const player = await mount();
     player.goto(3000, false);
