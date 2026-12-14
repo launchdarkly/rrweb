@@ -4,6 +4,7 @@
     "prepublish": {
       "dependsOn": ["^prepublish"],
       "outputs": [
+        "build/**",
         "lib/**",
         "es/**",
         "dist/**",
